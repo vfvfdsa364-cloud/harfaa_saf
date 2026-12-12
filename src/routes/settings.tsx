@@ -44,12 +44,21 @@ const THEMES: { id: ThemeMode; label: string }[] = [
   { id: "auto", label: "تلقائي" },
 ];
 
+const RINGTONES = [
+  { id: "warm-chime", label: "النغمة الدافئة الأساسية", desc: "هادئة ومريحة للأذن" },
+  { id: "workshop-bells", label: "أجراس الورشة الراقية", desc: "راقية وغير مزعجة" },
+  { id: "baghdad-breeze", label: "نسمات بغداد الهادئة", desc: "دافئة وذات طابع عريق" },
+  { id: "craft-pulse", label: "نبض الحرفة الناعم", desc: "خفيفة ومميزة للطلبات" },
+];
+
 function SettingsPage() {
   const theme = useApp((s) => s.theme);
   const lang = useApp((s) => s.lang);
   const setLang = useApp((s) => s.setLang);
   const sounds = useApp((s) => s.sounds);
   const vibrate = useApp((s) => s.vibrate);
+  const ringtone = useApp((s) => s.ringtone);
+  const setRingtone = useApp((s) => s.setRingtone);
   const setTheme = useApp((s) => s.setTheme);
   const setFont = useApp((s) => s.setFont);
   const font = useApp((s) => s.font);
@@ -179,6 +188,47 @@ function SettingsPage() {
           >
             تجربة تحديث طلب فرعي
           </button>
+        </div>
+      </div>
+
+      <div className="px-4 py-4 border-t border-line/60">
+        <h3 className="text-sm font-extrabold text-[#10233d]">استوديو رنات حرفة</h3>
+        <p className="mt-1 text-xs text-stone">اختر النغمة الدافئة والراقية، مع تفعيل الرجاج القوي لتنبيهات لا تفوت.</p>
+        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {RINGTONES.map((tone) => (
+            <div
+              key={tone.id}
+              onClick={() => {
+                setRingtone(tone.id);
+                void primeAudio();
+                navigator.vibrate?.([300, 150, 300, 150, 500]);
+                resetOrderFxDedupe();
+                emitOrderFx(
+                  buildNewOrderFx({
+                    orderId: `tone-${Date.now()}`,
+                    tradeName: tone.label,
+                    customerName: "تجربة الرنة",
+                    isSubOrder: false,
+                    role: "captain",
+                  }),
+                );
+              }}
+              className={cn(
+                "harfaa-tap flex cursor-pointer items-center justify-between rounded-2xl p-3.5 transition-all",
+                ringtone === tone.id
+                  ? "bg-[#146c36] text-white shadow-sm ring-2 ring-[#146c36]"
+                  : "bg-white text-[#10233d] ring-1 ring-line hover:bg-sand/30"
+              )}
+            >
+              <div>
+                <p className="text-xs font-bold">{tone.label}</p>
+                <p className={cn("mt-0.5 text-[11px]", ringtone === tone.id ? "text-white/80" : "text-stone")}>{tone.desc}</p>
+              </div>
+              <span className={cn("rounded-full px-2.5 py-1 text-[10px] font-extrabold", ringtone === tone.id ? "bg-white text-[#146c36]" : "bg-sand text-stone")}>
+                {ringtone === tone.id ? "مفعلة ✓" : "اختيار"}
+              </span>
+            </div>
+          ))}
         </div>
       </div>
       <div className="flex items-center justify-between gap-3 px-4 py-3.5">

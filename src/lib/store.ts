@@ -286,6 +286,7 @@ type Store = {
   preferred: string[];
   sounds: boolean;
   vibrate: boolean;
+  ringtone: string;
   smartNotify: boolean;
   searchKm: number;
   nationwide: boolean;
@@ -364,6 +365,7 @@ type Store = {
   setPreferred: (names: string[]) => void;
   setSounds: (sounds: boolean) => void;
   setVibrate: (vibrate: boolean) => void;
+  setRingtone: (ringtone: string) => void;
   setSmartNotify: (smartNotify: boolean) => void;
   setRole: (role: AccountRole) => void;
   setFeeRate: (feeRate: number) => void;
@@ -691,6 +693,7 @@ export const useApp = create<Store>()(
       preferred: [],
       sounds: true,
       vibrate: false,
+      ringtone: "warm-chime",
       smartNotify: true,
       searchKm: RADAR_KM,
       nationwide: false,
@@ -2001,6 +2004,7 @@ export const useApp = create<Store>()(
       setPreferred: (names) => set({ preferred: [...new Set(names)].slice(0, 5) }),
       setSounds: (sounds) => set({ sounds }),
       setVibrate: (vibrate) => set({ vibrate }),
+      setRingtone: (ringtone) => set({ ringtone }),
       setSmartNotify: (smartNotify) => set({ smartNotify }),
       setRole: (role) => set({ role }),
       setFeeRate: (feeRate) => set({ feeRate: appFeeSplit(0, feeRate).feeRate }),
@@ -2253,6 +2257,7 @@ export const useApp = create<Store>()(
         preferred: s.preferred,
         sounds: s.sounds,
         vibrate: s.vibrate === true,
+        ringtone: s.ringtone || "warm-chime",
         smartNotify: s.smartNotify !== false,
         searchKm: RADAR_KM,
         nationwide: false,
