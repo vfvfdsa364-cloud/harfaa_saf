@@ -27,6 +27,7 @@ import { UserProfilePanel } from "@/components/user-profile-panel";
 import { enableCaptainPush, enableLivePush } from "@/lib/wake-push";
 import { cn } from "@/lib/cn";
 import { readMyIdentity, renewMyFile } from "@/lib/identity-desk";
+import { HarfaaRadioStudio } from "@/components/harfaa-radio-studio";
 
 export const Route = createFileRoute("/settings")({
   component: SettingsPage,
@@ -589,6 +590,9 @@ function SettingsPage() {
       </Fold>
       )}
       {pay}
+      <div className="mt-4">
+        <HarfaaRadioStudio />
+      </div>
       {about}
       <div className="mt-6 grid gap-2 pb-4">
         <button
