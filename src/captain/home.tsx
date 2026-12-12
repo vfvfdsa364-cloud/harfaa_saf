@@ -205,11 +205,6 @@ function Board({ captain }: { captain: CaptainProfile }) {
               <h1 className="truncate text-base font-bold leading-tight">{captain.name}</h1>
               <p className="truncate text-xs text-white/70">
                 {trade?.name ?? copy.trade}
-                {harfaaCode ? (
-                  <span dir="ltr" className="ms-1.5 font-mono font-bold text-[#f0c014]">
-                    · {harfaaCode}
-                  </span>
-                ) : null}
               </p>
             </div>
           </div>
