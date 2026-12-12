@@ -1,18 +1,17 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowDownLeft, ArrowUpRight, ClipboardList, Copy, Plus, Upload, Wallet } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
+import { ArrowDownLeft, ArrowUpRight, Plus, Wallet, X, CheckCircle2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Shell } from "@/components/shell";
-import { readCustomerWallet, submitCustomerTopUpReceipt } from "@/lib/customer-wallet";
+import { readCustomerWallet } from "@/lib/customer-wallet";
 import { deviceKey } from "@/lib/device-key";
 import { CUSTOMER_TOPUP_AMOUNTS } from "@/lib/finance-ledger";
 import { iqd } from "@/lib/format";
 import { isIraqiPhone } from "@/lib/phone";
 import { useApp } from "@/lib/store";
-import { startCustomerWalletTopup, walletTopupGate } from "@/lib/zaincash";
-import { startAsiaTopup } from "@/lib/asiapay";
+import { startCustomerWalletTopup } from "@/lib/zaincash";
 import { USER_PAYOUT_LABEL, type UserPayoutMethod } from "@/lib/user-payout";
 import { withdrawOwnBalance } from "@/lib/user-withdraw";
-import { buyInstantHarfaaCard, redeemVoucher } from "@/lib/wallet";
+import { cn } from "@/lib/cn";
 
 export const Route = createFileRoute("/wallet")({
   component: CustomerWalletPage,
@@ -21,7 +20,7 @@ export const Route = createFileRoute("/wallet")({
 type WalletState = Awaited<ReturnType<typeof readCustomerWallet>>;
 
 function formatDay(stamp: number) {
-  return new Date(stamp).toLocaleString("en-GB", {
+  return new Date(stamp).toLocaleString("ar-IQ", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -32,75 +31,29 @@ function formatDay(stamp: number) {
 
 function CustomerWalletPage() {
   const phone = useApp((s) => s.phone);
-  const openGate = useApp((s) => s.openGate);
+  const role = useApp((s) => s.role);
+  const captain = useApp((s) => s.captain);
   const cleanPhone = phone.replace(/\s/g, "");
   const registered = isIraqiPhone(cleanPhone);
+  const isCaptainOrProvider = role === "captain" || Boolean(captain?.phone);
 
   const [wallet, setWallet] = useState<WalletState | null>(null);
   const [loading, setLoading] = useState(false);
-  const [payReady, setPayReady] = useState(false);
-  const [payTest, setPayTest] = useState(false);
-  const [pack, setPack] = useState<number>(15000);
-  const [gatewayBusy, setGatewayBusy] = useState(false);
-  const [receiptOpen, setReceiptOpen] = useState(false);
-  const [receiptAmount, setReceiptAmount] = useState("15000");
-  const [receiptRef, setReceiptRef] = useState("");
-  const [receiptImage, setReceiptImage] = useState("");
-  const [receiptBusy, setReceiptBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const [topupOpen, setTopupOpen] = useState(false);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+
+  const [pack, setPack] = useState<number>(15000);
+  const [customAmount, setCustomAmount] = useState("");
+  const [gatewayBusy, setGatewayBusy] = useState(false);
+
   const [rail, setRail] = useState<UserPayoutMethod>("zain");
   const [payoutWallet, setPayoutWallet] = useState("");
   const [payoutAmount, setPayoutAmount] = useState("");
   const [payoutBusy, setPayoutBusy] = useState(false);
   const payoutKey = useRef("");
-
-  const [cardAmount, setCardAmount] = useState<number>(10000);
-  const [cardMethod, setCardMethod] = useState<"zaincash" | "asiapay" | "superkey">("zaincash");
-  const [cardBusy, setCardBusy] = useState(false);
-  const [boughtCardCode, setBoughtCardCode] = useState<string | null>(null);
-  const [redeemBusy, setRedeemBusy] = useState(false);
-
-  async function handleBuyCard() {
-    if (!isIraqiPhone(cleanPhone)) {
-      setError("سجّل رقم هاتف عراقي أولاً");
-      return;
-    }
-    setCardBusy(true);
-    setError("");
-    try {
-      const res = await buyInstantHarfaaCard({
-        data: { phone: cleanPhone, amount: cardAmount, method: cardMethod },
-      });
-      if (res.ok && res.code) {
-        setBoughtCardCode(res.code);
-        setNotice("تم إصدار بطاقة حرفة فوراً عبر بوابة الدفع بنجاح.");
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "تعذر إتمام شراء البطاقة.");
-    } finally {
-      setCardBusy(false);
-    }
-  }
-
-  async function handleRedeemBoughtCard() {
-    if (!boughtCardCode || !isIraqiPhone(cleanPhone)) return;
-    setRedeemBusy(true);
-    setError("");
-    try {
-      const res = await redeemVoucher({
-        data: { phone: cleanPhone, code: boughtCardCode },
-      });
-      setNotice(`تمت تعبئة حسابك بنجاح بمبلغ ${iqd(res.added)}! الرصيد الحالي: ${iqd(res.balance)}`);
-      setBoughtCardCode(null);
-      await loadWallet();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "تعذر تعبئة البطاقة.");
-    } finally {
-      setRedeemBusy(false);
-    }
-  }
 
   const loadWallet = useCallback(async () => {
     if (!registered) return;
@@ -120,13 +73,9 @@ function CustomerWalletPage() {
 
   useEffect(() => {
     void loadWallet();
-    void walletTopupGate({ data: {} })
-      .then((row) => {
-        setPayReady(row.ready);
-        setPayTest(row.test);
-      })
-      .catch(() => setPayReady(false));
   }, [loadWallet]);
+
+  const selectedAmount = Math.max(1000, Number(customAmount.replace(/\D/g, "")) || pack);
 
   async function handleGatewayTopUp() {
     if (gatewayBusy || !registered) return;
@@ -135,7 +84,7 @@ function CustomerWalletPage() {
     setNotice("");
     try {
       const result = await startCustomerWalletTopup({
-        data: { amount: pack, deviceKey: deviceKey("customer"), phone: cleanPhone },
+        data: { amount: selectedAmount, deviceKey: deviceKey("customer"), phone: cleanPhone },
       });
       if (result.redirectUrl) {
         const target = result.redirectUrl;
@@ -151,26 +100,22 @@ function CustomerWalletPage() {
     }
   }
 
-  async function handleAsiaTopUp() {
-    if (gatewayBusy || !registered) return;
-    setGatewayBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const result = await startAsiaTopup({ data: { amount: pack, deviceKey: deviceKey("customer") } });
-      if (result.redirectUrl) {
-        window.location.href = result.redirectUrl;
-        return;
-      }
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "تعذر فتح آسيا حوالة.");
-    } finally {
-      setGatewayBusy(false);
-    }
-  }
-
   async function handleWithdraw() {
     if (payoutBusy || !registered) return;
+    const amt = Math.round(Number(payoutAmount) || 0);
+    const balance = wallet?.balance ?? 0;
+    if (amt <= 0) {
+      setError("أدخل مبلغ السحب المطلوب.");
+      return;
+    }
+    if (amt > balance) {
+      setError("المبلغ المطلوب يجاوز رصيدك المتاح.");
+      return;
+    }
+    if (!payoutWallet.trim()) {
+      setError("أدخل رقم محفظة الاستلام.");
+      return;
+    }
     if (!payoutKey.current) payoutKey.current = crypto.randomUUID().replace(/-/g, "");
     setPayoutBusy(true);
     setError("");
@@ -179,415 +124,254 @@ function CustomerWalletPage() {
       const row = await withdrawOwnBalance({
         data: {
           phone: cleanPhone,
-          amount: Math.round(Number(payoutAmount) || 0),
+          amount: amt,
           method: rail,
-          wallet: payoutWallet || cleanPhone,
+          wallet: payoutWallet.trim(),
           clientKey: payoutKey.current,
           deviceKey: deviceKey("customer"),
         },
       });
       payoutKey.current = "";
       setPayoutAmount("");
-      setNotice(row.duplicate ? "هذا السحب مسجّل مرة واحدة." : `سُجّل السحب إلى ${USER_PAYOUT_LABEL[rail]}.`);
+      setPayoutWallet("");
+      setWithdrawOpen(false);
+      setNotice(row.duplicate ? "هذا السحب مسجّل مسبقاً." : "تم إرسال طلب السحب بنجاح.");
       await loadWallet();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "تعذر السحب.");
+      setError(reason instanceof Error ? reason.message : "تعذر إتمام السحب.");
     } finally {
       setPayoutBusy(false);
     }
   }
 
-  function onFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
-      setError("يُسمح بصور JPG أو PNG أو WEBP فقط.");
-      return;
-    }
-    if (file.size > 4.5 * 1024 * 1024) {
-      setError("حجم الصورة يجب أن يكون أقل من 4.5 ميغابايت.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") setReceiptImage(reader.result);
-    };
-    reader.readAsDataURL(file);
-  }
-
-  async function handleReceiptSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (receiptBusy || !registered) return;
-    const amount = Math.round(Number(receiptAmount.replace(/[^\d]/g, "")) || 0);
-    if (amount < 1000) {
-      setError("أدخل مبلغ الشحن (1,000 دينار على الأقل).");
-      return;
-    }
-    setReceiptBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const res = await submitCustomerTopUpReceipt({
-        data: {
-          phone: cleanPhone,
-          amount,
-          reference: receiptRef.trim(),
-          image: receiptImage,
-          deviceKey: deviceKey("customer"),
-        },
-      });
-      setNotice(res.message);
-      setReceiptRef("");
-      setReceiptImage("");
-      setReceiptOpen(false);
-      await loadWallet();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "تعذر إرسال وصل الشحن.");
-    } finally {
-      setReceiptBusy(false);
-    }
-  }
-
-  function copyZainNumber() {
-    const num = wallet?.zainCashNumber ?? "";
-    if (!num) return;
-    void navigator.clipboard?.writeText(num).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    });
-  }
-
   return (
     <Shell>
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold">محفظتي الرقمية</h1>
-          <p className="text-xs text-stone">اشحن من زين كاش أو آسيا حوالة، واسحب رصيدك إلى زين كاش أو آسيا أو سوبر كي.</p>
-        </div>
-        <Link
-          to="/requests"
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#10233d] px-3 text-xs font-bold text-white"
-        >
-          <ClipboardList className="size-4" />
-          طلباتي
-        </Link>
-      </div>
+      <div className="mx-auto max-w-lg px-4 py-6 font-sans antialiased" dir="rtl">
+        <h1 className="text-xl font-extrabold tracking-tight text-[#10233d]">محفظتي الرقمية</h1>
+        <p className="mt-1 text-xs text-stone">إدارة رصيدك، الشحن الفوري عبر زين كاش، وسحب الأرباح بكل سهولة.</p>
 
-      {!registered ? (
-        <section className="mt-4 overflow-hidden rounded-3xl bg-[#10233d] p-5 text-white">
-          <p className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-1 text-xs font-bold">
-            <Wallet className="size-4" />
-            محفظة الزبون الرقمية
-          </p>
-          <p className="mt-4 text-3xl font-bold">٠ د.ع</p>
-          <p className="mt-2 text-sm text-white/80">
-            سجّل رقم هاتفك كزبون لفتح محفظتك الرقمية وشحنها عبر زين كاش والدفع أونلاين للكابتن.
-          </p>
+        {notice && (
+          <div role="status" className="mt-3.5 flex items-center gap-2 rounded-2xl bg-[#146c36] px-4 py-3 text-xs font-bold text-white shadow-sm">
+            <CheckCircle2 className="size-4 shrink-0" />
+            <span>{notice}</span>
+          </div>
+        )}
+        {error && (
+          <div role="alert" className="mt-3.5 rounded-2xl bg-[#9f1d1d] px-4 py-3 text-xs font-bold text-white shadow-sm">
+            {error}
+          </div>
+        )}
+
+        {/* 1. Balance Card at the Top */}
+        <div className="mt-5 overflow-hidden rounded-[2rem] bg-[#10233d] p-6 text-white shadow-md">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-1 text-xs font-bold">
+              <Wallet className="size-4" />
+              الرصيد المتاح
+            </span>
+            <span className="font-mono text-xs text-white/70" dir="ltr">{cleanPhone || "—"}</span>
+          </div>
+          <div className="mt-5">
+            <p className="text-4xl font-black tracking-tight" dir="ltr">
+              {loading && !wallet ? "…" : iqd(wallet?.balance ?? 0)}
+            </p>
+          </div>
+        </div>
+
+        {/* 2. Action Buttons right below */}
+        <div className="mt-4 grid grid-cols-2 gap-3">
           <button
             type="button"
-            onClick={() => openGate()}
-            className="mt-4 h-12 rounded-2xl bg-[#ffe14a] px-5 text-sm font-bold text-[#1c1712]"
+            onClick={() => {
+              setTopupOpen(true);
+              setNotice("");
+              setError("");
+            }}
+            className="flex h-13 items-center justify-center gap-2 rounded-2xl bg-[#146c36] text-sm font-bold text-white shadow-sm transition-transform active:scale-95"
           >
-            تسجيل رقم الزبون
+            <Plus className="size-5" />
+            <span>شحن الرصيد</span>
           </button>
-        </section>
-      ) : (
-        <>
-          <section className="mt-4 overflow-hidden rounded-[1.6rem] bg-[#10233d] text-white shadow-sm">
-            <div className="flex items-start justify-between gap-3 px-5 pb-14 pt-5">
-              <div>
-                <p className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-1 text-xs font-bold">
-                  <Wallet className="size-4" />
-                  محفظة الزبون الرقمية
-                </p>
-                <p className="mt-4 text-4xl font-bold tracking-tight">
-                  {loading && !wallet ? "…" : iqd(wallet?.balance ?? 0)}
-                </p>
-                <p className="mt-1 text-xs text-white/75" dir="ltr">{cleanPhone}</p>
+
+          {isCaptainOrProvider ? (
+            <button
+              type="button"
+              onClick={() => {
+                setWithdrawOpen(true);
+                setNotice("");
+                setError("");
+              }}
+              className="flex h-13 items-center justify-center gap-2 rounded-2xl bg-white text-sm font-bold text-[#10233d] ring-1 ring-line shadow-sm transition-transform active:scale-95"
+            >
+              <span>سحب الرصيد</span>
+            </button>
+          ) : null}
+        </div>
+
+        {/* 3. Transaction History */}
+        <div className="mt-6">
+          <h2 className="text-sm font-extrabold text-[#10233d]">سجل الحركات</h2>
+          <div className="mt-3 grid gap-2.5">
+            {!wallet || wallet.transactions.length === 0 ? (
+              <div className="rounded-2xl bg-white p-6 text-center text-xs text-stone ring-1 ring-line">
+                لا توجد حركات مالية مسجلة حتى الآن.
               </div>
-              <button
-                type="button"
-                onClick={() => setReceiptOpen((v) => !v)}
-                className="flex size-12 items-center justify-center rounded-2xl bg-[#1a4f86]"
-                aria-label="شحن المحفظة"
-              >
-                <Plus className="size-6" />
-              </button>
-            </div>
+            ) : (
+              wallet.transactions.map((tx) => {
+                const isAdd = tx.amount > 0 && tx.kind !== "PAYOUT" && tx.kind !== "DEBIT";
+                return (
+                  <div key={tx.id || tx.createdAt} className="flex items-center justify-between rounded-2xl bg-white p-3.5 ring-1 ring-line/80 shadow-xs">
+                    <div className="flex items-center gap-3">
+                      <div className={cn("flex size-10 items-center justify-center rounded-xl", isAdd ? "bg-[#e8f7ee] text-[#146c36]" : "bg-[#fde8e8] text-[#9f1d1d]")}>
+                        {isAdd ? <ArrowDownLeft className="size-5" /> : <ArrowUpRight className="size-5" />}
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold text-[#10233d]">{tx.note || tx.reference || tx.kind}</p>
+                        <p className="mt-0.5 text-[11px] text-stone">{formatDay(tx.createdAt)}</p>
+                      </div>
+                    </div>
+                    <p dir="ltr" className={cn("font-mono text-sm font-black", isAdd ? "text-[#146c36]" : "text-[#9f1d1d]")}>
+                      {isAdd ? "+" : "-"}{iqd(Math.abs(tx.amount))}
+                    </p>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
 
-            <div className="relative -mt-8 rounded-t-[1.8rem] bg-paper px-4 pb-5 pt-4 text-ink">
-              {notice && <p role="status" className="mb-3 rounded-2xl bg-[#146c36] px-3 py-2.5 text-xs font-bold text-white">{notice}</p>}
-              {error && <p role="alert" className="mb-3 rounded-2xl bg-[#9f1d1d] px-3 py-2.5 text-xs font-bold text-white">{error}</p>}
+        {/* Top Up Modal / Bottom Sheet */}
+        {topupOpen && (
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4 backdrop-blur-xs">
+            <div className="w-full max-w-md rounded-t-[2.5rem] sm:rounded-3xl bg-white p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-extrabold text-[#10233d]">شحن الرصيد عبر زين كاش</h3>
+                <button
+                  type="button"
+                  onClick={() => setTopupOpen(false)}
+                  className="flex size-9 items-center justify-center rounded-full bg-sand text-stone hover:bg-stone/10"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
 
-              <h2 className="text-base font-bold">شحن وسحب</h2>
-              <p className="mt-1 text-xs leading-5 text-stone">
-                الشحن من زين كاش أو آسيا حوالة يزيد الرصيد بعد تأكيد البوابة. السحب من رصيدك فقط، والحد الأدنى 1,000 دينار. سوبر كي للسحب لأن بوابته غير مربوطة.
-              </p>
+              <p className="mt-1 text-xs text-stone">اختر المبلغ أو أدخل مبلغاً مخصصاً، ثم تابع الدفع الآمن.</p>
 
-              <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {CUSTOMER_TOPUP_AMOUNTS.map((value) => (
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {CUSTOMER_TOPUP_AMOUNTS.map((val) => (
                   <button
-                    key={value}
+                    key={val}
                     type="button"
                     onClick={() => {
-                      setPack(value);
-                      setReceiptAmount(String(value));
+                      setPack(val);
+                      setCustomAmount("");
                     }}
                     className={
-                      pack === value
-                        ? "h-11 rounded-2xl bg-[#10233d] text-xs font-bold text-white"
-                        : "h-11 rounded-2xl bg-[#f3f6fa] text-xs font-bold text-[#10233d]"
+                      pack === val && !customAmount
+                        ? "h-12 rounded-2xl bg-[#10233d] text-xs font-bold text-white shadow-xs"
+                        : "h-12 rounded-2xl bg-[#f7f9fd] text-xs font-bold text-[#10233d] ring-1 ring-line"
                     }
                   >
-                    {iqd(value)}
+                    {iqd(val)}
                   </button>
                 ))}
               </div>
 
-              <button
-                type="button"
-                disabled={gatewayBusy}
-                onClick={() => void handleGatewayTopUp()}
-                className="mt-3 flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-[#ffe14a] text-sm font-bold text-[#1c1712] disabled:opacity-50"
-              >
-                <img src="/zaincash-mark.svg" alt="" width={112} height={32} className="h-7 w-auto" />
-                {gatewayBusy ? "جارٍ التحويل لزين كاش…" : `شحن ${iqd(pack)} عبر زين كاش`}
-              </button>
-              <button
-                type="button"
-                disabled={gatewayBusy}
-                onClick={() => void handleAsiaTopUp()}
-                className="mt-2 h-12 w-full rounded-2xl bg-[#10233d] text-sm font-bold text-white disabled:opacity-50"
-              >
-                {gatewayBusy ? "جارٍ التحويل…" : `شحن ${iqd(pack)} عبر آسيا حوالة`}
-              </button>
-              <div className="mt-3 grid gap-2 rounded-2xl bg-white p-3 ring-1 ring-line">
-                <p className="text-sm font-bold">سحب الرصيد · {iqd(Math.max(0, wallet?.balance ?? 0))} متاح</p>
-                <div className="grid grid-cols-3 gap-1">
+              <div className="mt-3">
+                <label className="text-xs font-bold text-stone">أو أدخل مبلغاً مخصصاً (د.ع)</label>
+                <input
+                  inputMode="numeric"
+                  value={customAmount}
+                  onChange={(e) => setCustomAmount(e.target.value.replace(/\D/g, "").slice(0, 8))}
+                  placeholder="مثلاً: 20000"
+                  className="mt-1 h-12 w-full rounded-xl bg-[#f7f9fd] px-3 text-sm font-bold ring-1 ring-line outline-none focus:ring-2 focus:ring-[#146c36]"
+                />
+              </div>
+
+              <div className="mt-5">
+                <button
+                  type="button"
+                  disabled={gatewayBusy}
+                  onClick={() => void handleGatewayTopUp()}
+                  className="flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-[#ffe14a] text-sm font-extrabold text-[#1c1712] shadow-md transition-transform active:scale-95 disabled:opacity-50"
+                >
+                  <img src="/zaincash-mark.svg" alt="" width={112} height={32} className="h-7 w-auto" />
+                  {gatewayBusy ? "جارٍ التحويل لبوابة زين كاش…" : `دفع وتعبئة ${iqd(selectedAmount)} عبر زين كاش`}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Withdraw Modal (Captains / Providers only) */}
+        {withdrawOpen && isCaptainOrProvider && (
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4 backdrop-blur-xs">
+            <div className="w-full max-w-md rounded-t-[2.5rem] sm:rounded-3xl bg-white p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-extrabold text-[#10233d]">سحب الرصيد والأرباح</h3>
+                <button
+                  type="button"
+                  onClick={() => setWithdrawOpen(false)}
+                  className="flex size-9 items-center justify-center rounded-full bg-sand text-stone hover:bg-stone/10"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+
+              <p className="mt-1 text-xs text-stone">
+                الرصيد المتاح للسحب: <span className="font-bold text-[#146c36]">{iqd(wallet?.balance ?? 0)}</span>
+              </p>
+
+              <div className="mt-4 grid gap-3">
+                <div className="grid grid-cols-2 gap-2">
                   {(Object.keys(USER_PAYOUT_LABEL) as UserPayoutMethod[]).map((id) => (
-                    <button key={id} type="button" onClick={() => setRail(id)} className={rail === id ? "h-10 rounded-xl bg-[#10233d] text-xs font-bold text-white" : "h-10 rounded-xl bg-[#f3f6fa] text-xs font-bold text-[#10233d]"}>
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setRail(id)}
+                      className={rail === id ? "h-11 rounded-xl bg-[#10233d] text-xs font-bold text-white" : "h-11 rounded-xl bg-[#f7f9fd] text-xs font-bold text-[#10233d] ring-1 ring-line"}
+                    >
                       {USER_PAYOUT_LABEL[id]}
                     </button>
                   ))}
                 </div>
-                <input value={payoutAmount} inputMode="numeric" onChange={(e) => setPayoutAmount(e.target.value.replace(/\D/g, "").slice(0, 9))} placeholder="المبلغ" className="h-11 rounded-xl bg-[#f7f5f0] px-3 text-sm font-bold ring-1 ring-line" />
-                <input value={payoutWallet} dir="ltr" onChange={(e) => setPayoutWallet(e.target.value.replace(/\D/g, "").slice(0, 11))} placeholder="07xxxxxxxxx" className="h-11 rounded-xl bg-[#f7f5f0] px-3 text-sm font-bold ring-1 ring-line" />
-                <button type="button" disabled={payoutBusy || (wallet?.balance ?? 0) < 1000} onClick={() => void handleWithdraw()} className="h-11 rounded-xl bg-[#146c36] text-sm font-bold text-white disabled:opacity-60">
-                  {payoutBusy ? "جارٍ السحب…" : "تأكيد السحب"}
+
+                <div>
+                  <label className="text-xs font-bold text-stone">المبلغ المطلوب سحبه (د.ع)</label>
+                  <input
+                    inputMode="numeric"
+                    value={payoutAmount}
+                    onChange={(e) => setPayoutAmount(e.target.value.replace(/\D/g, "").slice(0, 9))}
+                    placeholder="مثلاً: 25000"
+                    className="mt-1 h-12 w-full rounded-xl bg-[#f7f9fd] px-3 text-sm font-bold ring-1 ring-line outline-none focus:ring-2 focus:ring-[#146c36]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-stone">رقم محفظة الاستلام (زين كاش أو سوبر كي)</label>
+                  <input
+                    inputMode="numeric"
+                    dir="ltr"
+                    value={payoutWallet}
+                    onChange={(e) => setPayoutWallet(e.target.value.replace(/\D/g, "").slice(0, 11))}
+                    placeholder="07xxxxxxxxx"
+                    className="mt-1 h-12 w-full rounded-xl bg-[#f7f9fd] px-3 text-sm font-bold ring-1 ring-line outline-none focus:ring-2 focus:ring-[#146c36]"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  disabled={payoutBusy || (wallet?.balance ?? 0) < 1000}
+                  onClick={() => void handleWithdraw()}
+                  className="mt-2 h-13 w-full rounded-2xl bg-[#146c36] text-sm font-extrabold text-white shadow-md transition-transform active:scale-95 disabled:opacity-50"
+                >
+                  {payoutBusy ? "جارٍ إرسال طلب السحب…" : "تأكيد طلب السحب"}
                 </button>
               </div>
-
-              <div className="mt-3 rounded-2xl bg-gradient-to-br from-white to-[#f7f9fd] p-4 ring-1 ring-line shadow-sm">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-[#10233d]">شراء بطاقة حرفة فورية</h3>
-                  <span className="rounded-full bg-[#146c36]/10 px-2.5 py-0.5 text-[10px] font-extrabold text-[#146c36]">دفع فوري آمن</span>
-                </div>
-                <p className="mt-1 text-xs text-stone">
-                  اشترِ بطاقة حرفة ودفع فوري عبر (زين كاش، آسيا حوالة، أو سوبركي). يصدر النظام الرمز تلقائياً لتتمكن من تعبئة حسابك فوراً.
-                </p>
-                <div className="mt-3 grid grid-cols-4 gap-1.5">
-                  {[5000, 10000, 25000, 50000].map((amt) => (
-                    <button
-                      key={amt}
-                      type="button"
-                      onClick={() => setCardAmount(amt)}
-                      className={cardAmount === amt ? "h-10 rounded-xl bg-[#10233d] text-xs font-bold text-white shadow-xs transition-transform active:scale-95" : "h-10 rounded-xl bg-[#f3f6fa] text-xs font-bold text-[#10233d] transition-transform active:scale-95"}
-                    >
-                      {iqd(amt)}
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-2 grid grid-cols-3 gap-1.5">
-                  {(["zaincash", "asiapay", "superkey"] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setCardMethod(m)}
-                      className={cardMethod === m ? "h-9 rounded-xl bg-[#146c36] text-[11px] font-bold text-white shadow-xs transition-all" : "h-9 rounded-xl bg-[#f3f6fa] text-[11px] font-bold text-stone transition-all"}
-                    >
-                      {m === "zaincash" ? "زين كاش" : m === "asiapay" ? "آسيا حوالة" : "سوبركي"}
-                    </button>
-                  ))}
-                </div>
-
-                {boughtCardCode ? (
-                  <div className="harfaa-fx-card-pop mt-3 rounded-2xl bg-gradient-to-br from-[#e8f7ee] to-[#d4f3e2] p-4 text-center ring-2 ring-[#146c36]/40 shadow-md">
-                    <div className="inline-flex items-center justify-center size-10 rounded-full bg-[#146c36] text-white shadow-sm mb-1 animate-bounce">
-                      ✓
-                    </div>
-                    <p className="text-xs font-bold text-[#146c36]">تم إصدار بطاقة حرفة وتصديرها بنجاح ودفع مؤكد!</p>
-                    <p dir="ltr" className="mt-1.5 font-mono text-lg font-extrabold tracking-widest text-[#10233d] bg-white/80 py-1.5 rounded-xl ring-1 ring-[#146c36]/30">{boughtCardCode}</p>
-                    <button
-                      type="button"
-                      disabled={redeemBusy}
-                      onClick={() => void handleRedeemBoughtCard()}
-                      className="mt-3 h-11 w-full rounded-xl bg-[#146c36] text-xs font-bold text-white shadow-md transition-transform active:scale-95 disabled:opacity-50"
-                    >
-                      {redeemBusy ? "جاري تعبئة الحساب…" : "تعبئة حسابي الآن بهذا الرمز ✓"}
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={cardBusy}
-                    onClick={() => void handleBuyCard()}
-                    className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#10233d] text-xs font-bold text-white shadow-sm transition-transform active:scale-95 disabled:opacity-50"
-                  >
-                    {cardBusy ? (
-                      <>
-                        <span className="size-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                        <span>جارٍ إتمام الدفع الفوري والإصدار الآلي…</span>
-                      </>
-                    ) : (
-                      `شراء وتأكيد بطاقة ${iqd(cardAmount)} عبر ${cardMethod === "zaincash" ? "زين كاش" : cardMethod === "asiapay" ? "آسيا حوالة" : "سوبركي"}`
-                    )}
-                  </button>
-                )}
-              </div>
-              {payTest && <p className="mt-1 text-center text-xs font-bold text-copper">بيئة دفع تجريبية</p>}
-              {!payReady && (
-                <p className="mt-1 text-center text-xs text-stone">
-                  أو حوّل عبر زين كاش وأرسل رقم العملية ليتم شحن محفظتك من لوحة المالك.
-                </p>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setReceiptOpen((v) => !v)}
-                className="mt-3 h-11 w-full rounded-2xl bg-white text-xs font-bold text-[#10233d] ring-1 ring-line"
-              >
-                {receiptOpen ? "إخفاء نموذج تحويل زين كاش المباشر" : "شحن عبر تحويل زين كاش مباشر (برقم العملية)"}
-              </button>
-
-              {receiptOpen && (
-                <form onSubmit={handleReceiptSubmit} className="mt-3 grid gap-2.5 rounded-2xl bg-white p-3.5 ring-1 ring-line">
-                  {wallet?.zainCashNumber && (
-                    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f3f6fa] px-3 py-2">
-                      <div>
-                        <p className="text-[11px] text-stone">رقم محفظة زين كاش (حرفة)</p>
-                        <p dir="ltr" className="text-sm font-bold text-[#10233d]">{wallet.zainCashNumber}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={copyZainNumber}
-                        className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#10233d] px-3 text-xs font-bold text-white"
-                      >
-                        <Copy className="size-3.5" />
-                        {copied ? "تم النسخ" : "نسخ"}
-                      </button>
-                    </div>
-                  )}
-
-                  <label className="text-xs font-bold">
-                    المبلغ المحوّل (دينار عراقي)
-                    <input
-                      inputMode="numeric"
-                      value={receiptAmount}
-                      onChange={(e) => setReceiptAmount(e.target.value.replace(/[^\d]/g, "").slice(0, 7))}
-                      placeholder="مثلاً 15000"
-                      className="mt-1 h-11 w-full rounded-xl bg-sand/30 px-3 text-sm font-bold ring-1 ring-line"
-                    />
-                  </label>
-
-                  <label className="text-xs font-bold">
-                    رقم عملية زين كاش
-                    <input
-                      dir="ltr"
-                      value={receiptRef}
-                      onChange={(e) => setReceiptRef(e.target.value.replace(/[^A-Za-z0-9-]/g, "").slice(0, 40))}
-                      placeholder="رقم المرجع من إشعار زين كاش"
-                      className="mt-1 h-11 w-full rounded-xl bg-sand/30 px-3 text-sm font-bold ring-1 ring-line"
-                    />
-                  </label>
-
-                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-sand/20 px-3 py-3 text-xs font-bold text-ink">
-                    <Upload className="size-4 text-[#1a4f86]" />
-                    {receiptImage ? "تم إرفاق صورة الوصل ✓" : "إرفاق صورة وصل التحويل (اختياري)"}
-                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onFileChange} className="hidden" />
-                  </label>
-
-                  <button
-                    type="submit"
-                    disabled={receiptBusy}
-                    className="h-11 rounded-xl bg-[#146c36] text-sm font-bold text-white disabled:opacity-50"
-                  >
-                    {receiptBusy ? "جاري الإرسال…" : "إرسال الوصل لتأكيد الشحن"}
-                  </button>
-                </form>
-              )}
-
-              {wallet && wallet.receipts.length > 0 && (
-                <div className="mt-5">
-                  <h3 className="text-sm font-bold">طلبات الشحن اليدوية</h3>
-                  <ul className="mt-2 divide-y divide-line rounded-2xl bg-white px-3 ring-1 ring-line">
-                    {wallet.receipts.map((row) => (
-                      <li key={row.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
-                        <div>
-                          <p className="font-bold">{iqd(row.amount)} · <span dir="ltr">{row.reference}</span></p>
-                          <p className="text-[11px] text-stone">{formatDay(row.createdAt)}</p>
-                        </div>
-                        <span
-                          className={
-                            row.status === "APPROVED"
-                              ? "rounded-lg bg-[#e7f6ee] px-2 py-1 text-[11px] font-bold text-[#146c36]"
-                              : row.status === "REJECTED"
-                              ? "rounded-lg bg-[#9f1d1d]/10 px-2 py-1 text-[11px] font-bold text-[#9f1d1d]"
-                              : "rounded-lg bg-[#fff4e5] px-2 py-1 text-[11px] font-bold text-[#7a5c0a]"
-                          }
-                        >
-                          {row.status === "APPROVED" ? "تم الشحن" : row.status === "REJECTED" ? "مرفوض" : "قيد المراجعة"}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              <div className="mt-5">
-                <h3 className="text-base font-bold">سجل العمليات المالية</h3>
-                {!wallet || wallet.transactions.length === 0 ? (
-                  <p className="mt-2 text-xs text-stone">
-                    لا توجد حركات بعد. اشحن محفظتك عبر زين كاش ثم ادفع أونلاين للكابتن من صفحة طلباتي.
-                  </p>
-                ) : (
-                  <ul className="mt-2 divide-y divide-line">
-                    {wallet.transactions.map((tx) => {
-                      const isIn = tx.amount > 0;
-                      return (
-                        <li key={tx.id} className="flex items-center justify-between gap-3 py-3">
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <span
-                              className={
-                                isIn
-                                  ? "grid size-9 shrink-0 place-items-center rounded-xl bg-[#e7f6ee] text-[#146c36]"
-                                  : "grid size-9 shrink-0 place-items-center rounded-xl bg-[#9f1d1d]/10 text-[#9f1d1d]"
-                              }
-                            >
-                              {isIn ? <ArrowDownLeft className="size-4" /> : <ArrowUpRight className="size-4" />}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-bold">
-                                {tx.kind === "TOPUP" ? "شحن" : tx.kind === "WITHDRAW" ? (tx.note || "سحب") : "دفع أونلاين للكابتن"}
-                              </p>
-                              <p className="truncate text-[11px] text-stone">
-                                {tx.counterPhone ? `الكابتن ${tx.counterPhone} · ` : ""}
-                                {formatDay(tx.createdAt)}
-                              </p>
-                            </div>
-                          </div>
-                          <span className={isIn ? "shrink-0 text-sm font-bold text-[#146c36]" : "shrink-0 text-sm font-bold text-[#9f1d1d]"}>
-                            {isIn ? "+" : "−"} {iqd(Math.abs(tx.amount))}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
             </div>
-          </section>
-        </>
-      )}
+          </div>
+        )}
+      </div>
     </Shell>
   );
 }
