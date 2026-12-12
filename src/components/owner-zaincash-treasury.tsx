@@ -7,6 +7,7 @@ import {
   rejectCustomerTopUpReceipt,
 } from "@/lib/customer-wallet";
 import { iqd } from "@/lib/format";
+import { CollapsibleSection } from "@/components/collapsible-section";
 
 type TreasuryData = Awaited<ReturnType<typeof readOwnerZainCashTreasury>>;
 
@@ -301,9 +302,8 @@ export function OwnerZainCashTreasury() {
       </form>
 
       {pendingReceipts.length > 0 && (
-        <div className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
-          <h3 className="text-sm font-bold">وصولات شحن محافظ الزبائن بانتظار التأكيد ({pendingReceipts.length})</h3>
-          <div className="mt-3 grid gap-2">
+        <CollapsibleSection title={`وصولات شحن محافظ الزبائن بانتظار التأكيد (${pendingReceipts.length})`} defaultOpen={true}>
+          <div className="grid gap-2">
             {pendingReceipts.map((row) => (
               <article key={row.id} className="rounded-2xl bg-sand/10 p-3 ring-1 ring-line">
                 {row.image ? (
@@ -335,15 +335,14 @@ export function OwnerZainCashTreasury() {
               </article>
             ))}
           </div>
-        </div>
+        </CollapsibleSection>
       )}
 
-      <div className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
-        <h3 className="text-sm font-bold">سجل سحوبات المالك من زين كاش</h3>
+      <CollapsibleSection title="سجل سحوبات المالك من زين كاش">
         {data.withdrawals.length === 0 ? (
-          <p className="mt-2 text-xs text-stone">لم تُسجّل أي عملية سحب بعد.</p>
+          <p className="text-xs text-stone">لم تُسجّل أي عملية سحب بعد.</p>
         ) : (
-          <ul className="mt-2 divide-y divide-line">
+          <ul className="divide-y divide-line">
             {data.withdrawals.map((row) => (
               <li key={row.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
                 <div>
@@ -355,14 +354,13 @@ export function OwnerZainCashTreasury() {
             ))}
           </ul>
         )}
-      </div>
+      </CollapsibleSection>
 
-      <div className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
-        <h3 className="text-sm font-bold">حركات خزينة زين كاش الموحدة (الكباتن + الزبائن + العمولات)</h3>
+      <CollapsibleSection title="حركات خزينة زين كاش الموحدة (الكباتن + الزبائن + العمولات)">
         {data.ledger.length === 0 ? (
-          <p className="mt-2 text-xs text-stone">لا توجد حركات مالية مسجلة بعد.</p>
+          <p className="text-xs text-stone">لا توجد حركات مالية مسجلة بعد.</p>
         ) : (
-          <ul className="mt-2 divide-y divide-line">
+          <ul className="divide-y divide-line">
             {data.ledger.slice(0, 25).map((row) => {
               const meta = SOURCE_META[row.source] ?? { label: row.source, tone: "bg-sand text-ink" };
               const isOut = row.source === "WITHDRAWAL";
@@ -388,7 +386,7 @@ export function OwnerZainCashTreasury() {
             })}
           </ul>
         )}
-      </div>
+      </CollapsibleSection>
     </section>
   );
 }
