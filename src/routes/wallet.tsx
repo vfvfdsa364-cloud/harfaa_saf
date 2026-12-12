@@ -12,6 +12,7 @@ import { startCustomerWalletTopup, walletTopupGate } from "@/lib/zaincash";
 import { startAsiaTopup } from "@/lib/asiapay";
 import { USER_PAYOUT_LABEL, type UserPayoutMethod } from "@/lib/user-payout";
 import { withdrawOwnBalance } from "@/lib/user-withdraw";
+import { buyInstantHarfaaCard, redeemVoucher } from "@/lib/wallet";
 
 export const Route = createFileRoute("/wallet")({
   component: CustomerWalletPage,
@@ -54,6 +55,52 @@ function CustomerWalletPage() {
   const [payoutAmount, setPayoutAmount] = useState("");
   const [payoutBusy, setPayoutBusy] = useState(false);
   const payoutKey = useRef("");
+
+  const [cardAmount, setCardAmount] = useState<number>(10000);
+  const [cardMethod, setCardMethod] = useState<"zaincash" | "asiapay" | "superkey">("zaincash");
+  const [cardBusy, setCardBusy] = useState(false);
+  const [boughtCardCode, setBoughtCardCode] = useState<string | null>(null);
+  const [redeemBusy, setRedeemBusy] = useState(false);
+
+  async function handleBuyCard() {
+    if (!isIraqiPhone(cleanPhone)) {
+      setError("سجّل رقم هاتف عراقي أولاً");
+      return;
+    }
+    setCardBusy(true);
+    setError("");
+    try {
+      const res = await buyInstantHarfaaCard({
+        data: { phone: cleanPhone, amount: cardAmount, method: cardMethod },
+      });
+      if (res.ok && res.code) {
+        setBoughtCardCode(res.code);
+        setNotice("تم إصدار بطاقة حرفة فوراً عبر بوابة الدفع بنجاح.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "تعذر إتمام شراء البطاقة.");
+    } finally {
+      setCardBusy(false);
+    }
+  }
+
+  async function handleRedeemBoughtCard() {
+    if (!boughtCardCode || !isIraqiPhone(cleanPhone)) return;
+    setRedeemBusy(true);
+    setError("");
+    try {
+      const res = await redeemVoucher({
+        data: { phone: cleanPhone, code: boughtCardCode },
+      });
+      setNotice(`تمت تعبئة حسابك بنجاح بمبلغ ${iqd(res.added)}! الرصيد الحالي: ${iqd(res.balance)}`);
+      setBoughtCardCode(null);
+      await loadWallet();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "تعذر تعبئة البطاقة.");
+    } finally {
+      setRedeemBusy(false);
+    }
+  }
 
   const loadWallet = useCallback(async () => {
     if (!registered) return;
@@ -328,6 +375,74 @@ function CustomerWalletPage() {
                 <button type="button" disabled={payoutBusy || (wallet?.balance ?? 0) < 1000} onClick={() => void handleWithdraw()} className="h-11 rounded-xl bg-[#146c36] text-sm font-bold text-white disabled:opacity-60">
                   {payoutBusy ? "جارٍ السحب…" : "تأكيد السحب"}
                 </button>
+              </div>
+
+              <div className="mt-3 rounded-2xl bg-gradient-to-br from-white to-[#f7f9fd] p-4 ring-1 ring-line shadow-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-[#10233d]">شراء بطاقة حرفة فورية</h3>
+                  <span className="rounded-full bg-[#146c36]/10 px-2.5 py-0.5 text-[10px] font-extrabold text-[#146c36]">دفع فوري آمن</span>
+                </div>
+                <p className="mt-1 text-xs text-stone">
+                  اشترِ بطاقة حرفة ودفع فوري عبر (زين كاش، آسيا حوالة، أو سوبركي). يصدر النظام الرمز تلقائياً لتتمكن من تعبئة حسابك فوراً.
+                </p>
+                <div className="mt-3 grid grid-cols-4 gap-1.5">
+                  {[5000, 10000, 25000, 50000].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => setCardAmount(amt)}
+                      className={cardAmount === amt ? "h-10 rounded-xl bg-[#10233d] text-xs font-bold text-white shadow-xs transition-transform active:scale-95" : "h-10 rounded-xl bg-[#f3f6fa] text-xs font-bold text-[#10233d] transition-transform active:scale-95"}
+                    >
+                      {iqd(amt)}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-2 grid grid-cols-3 gap-1.5">
+                  {(["zaincash", "asiapay", "superkey"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setCardMethod(m)}
+                      className={cardMethod === m ? "h-9 rounded-xl bg-[#146c36] text-[11px] font-bold text-white shadow-xs transition-all" : "h-9 rounded-xl bg-[#f3f6fa] text-[11px] font-bold text-stone transition-all"}
+                    >
+                      {m === "zaincash" ? "زين كاش" : m === "asiapay" ? "آسيا حوالة" : "سوبركي"}
+                    </button>
+                  ))}
+                </div>
+
+                {boughtCardCode ? (
+                  <div className="harfaa-fx-card-pop mt-3 rounded-2xl bg-gradient-to-br from-[#e8f7ee] to-[#d4f3e2] p-4 text-center ring-2 ring-[#146c36]/40 shadow-md">
+                    <div className="inline-flex items-center justify-center size-10 rounded-full bg-[#146c36] text-white shadow-sm mb-1 animate-bounce">
+                      ✓
+                    </div>
+                    <p className="text-xs font-bold text-[#146c36]">تم إصدار بطاقة حرفة وتصديرها بنجاح ودفع مؤكد!</p>
+                    <p dir="ltr" className="mt-1.5 font-mono text-lg font-extrabold tracking-widest text-[#10233d] bg-white/80 py-1.5 rounded-xl ring-1 ring-[#146c36]/30">{boughtCardCode}</p>
+                    <button
+                      type="button"
+                      disabled={redeemBusy}
+                      onClick={() => void handleRedeemBoughtCard()}
+                      className="mt-3 h-11 w-full rounded-xl bg-[#146c36] text-xs font-bold text-white shadow-md transition-transform active:scale-95 disabled:opacity-50"
+                    >
+                      {redeemBusy ? "جاري تعبئة الحساب…" : "تعبئة حسابي الآن بهذا الرمز ✓"}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={cardBusy}
+                    onClick={() => void handleBuyCard()}
+                    className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#10233d] text-xs font-bold text-white shadow-sm transition-transform active:scale-95 disabled:opacity-50"
+                  >
+                    {cardBusy ? (
+                      <>
+                        <span className="size-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                        <span>جارٍ إتمام الدفع الفوري والإصدار الآلي…</span>
+                      </>
+                    ) : (
+                      `شراء وتأكيد بطاقة ${iqd(cardAmount)} عبر ${cardMethod === "zaincash" ? "زين كاش" : cardMethod === "asiapay" ? "آسيا حوالة" : "سوبركي"}`
+                    )}
+                  </button>
+                )}
               </div>
               {payTest && <p className="mt-1 text-center text-xs font-bold text-copper">بيئة دفع تجريبية</p>}
               {!payReady && (

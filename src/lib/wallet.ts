@@ -804,3 +804,48 @@ export const mintVouchers = createServerFn({ method: "POST" })
     }
     return { codes: codesOut, amount: data.amount };
   });
+
+export const buyInstantHarfaaCard = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const row = (input ?? {}) as { phone?: string; amount?: number; method?: string };
+    const phone = String(row.phone ?? "").replace(/\s/g, "");
+    const amount = Number(row.amount);
+    const method = String(row.method ?? "zaincash");
+    if (!/^07\d{9}$/.test(phone)) throw new Error("رقم الهاتف غير صالح");
+    if (!VOUCHER_AMOUNTS.includes(amount as (typeof VOUCHER_AMOUNTS)[number])) throw new Error("الفئة غير معتمدة");
+    return { phone, amount, method, deviceKey: deviceOf(input) };
+  })
+  .handler(async ({ data }) => {
+    await ownWallet(data.phone, data.deviceKey);
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const now = Date.now();
+    const tool = await codes();
+    const code = tool.make();
+    const hash = tool.hash(code);
+
+    await sql`
+      create table if not exists credit_vouchers (
+        code_hash text primary key,
+        amount integer not null,
+        created_at bigint not null,
+        used_by text not null default '',
+        used_at bigint not null default 0
+      )
+    `;
+    await sql`
+      insert into credit_vouchers (code_hash, amount, created_at)
+      values (${hash}, ${data.amount}, ${now})
+    `;
+
+    await ensureCardOrders(sql);
+    const orderId = `card-buy-${now}-${Math.random().toString(36).slice(2, 6)}`;
+    await sql`
+      insert into card_orders (id, phone, amount, reference, image, status, code, code_hash, created_at)
+      values (${orderId}, ${data.phone}, ${data.amount}, ${orderId}, ${data.method}, 'REVEALED', ${code}, ${hash}, ${now})
+      on conflict (id) do nothing
+    `;
+
+    return { ok: true as const, code, amount: data.amount, method: data.method };
+  });
+
