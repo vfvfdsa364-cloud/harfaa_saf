@@ -205,6 +205,22 @@ export async function readOfficialIdStatusServer(
     validateIraqiNationalId(legacyCaptainRows[0].national_id).ok,
   );
 
+  const deskApprovedRows = await sql<{ approved_at: number | null }>`
+    select approved_at from desk_codes where phone = ${phone} and purpose = 'captain' limit 1
+  `.catch(() => []);
+  const isDeskApproved = Boolean(deskApprovedRows[0] && Number(deskApprovedRows[0].approved_at) > 0);
+  const isOwnerMember = resolved.role === "owner";
+
+  const teamAllowed = Boolean(row?.team_allowed) || legacyCaptainApproved || isDeskApproved || isOwnerMember;
+
+  if ((legacyCaptainApproved || isDeskApproved || isOwnerMember) && !row?.team_allowed) {
+    await sql`
+      update user_national_id_records
+      set team_allowed = true, team_allowed_note = coalesce(nullif(team_allowed_note, ''), 'حساب رئيسي ومعتمد من فريق حرفة')
+      where phone = ${phone}
+    `.catch(() => undefined);
+  }
+
   const recStatus: OfficialIdRecordStatus =
     row?.status === "approved" || row?.status === "submitted" || row?.status === "rejected"
       ? row.status
@@ -224,8 +240,8 @@ export async function readOfficialIdStatusServer(
     hasNationalIdNumber: Boolean(row?.national_id_encrypted),
     hasNationalIdImage: Boolean(row?.national_id_image_path && NATIONAL_ID_PATH_RE.test(row.national_id_image_path)),
     maskedNationalId: row?.national_id_masked || maskedFromLegacy,
-    teamAllowed: Boolean(row?.team_allowed),
-    teamAllowedNote: row?.team_allowed_note || "",
+    teamAllowed,
+    teamAllowedNote: row?.team_allowed_note || (teamAllowed ? "حساب رئيسي ومعتمد من فريق حرفة" : ""),
     rejectionReason: row?.rejection_reason || "",
     submittedAt: Number(row?.submitted_at ?? 0),
     reviewedAt: Number(row?.reviewed_at ?? 0),
