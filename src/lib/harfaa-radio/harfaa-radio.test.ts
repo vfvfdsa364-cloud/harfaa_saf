@@ -22,7 +22,7 @@ test("إذاعة حرفة قناة لكل باب، والصوت الخارجي �
     assert.ok(channel.sourceName, channel.id);
     assert.ok(csp.includes(new URL(channel.streamUrl!).origin), channel.streamUrl);
   }
-  assert.equal(HARFAA_CHANNELS.filter(isPlayableChannel).map((channel) => channel.id).join(), "quran");
+  assert.equal(HARFAA_CHANNELS.filter(isPlayableChannel).map((channel) => channel.id).join(), "quran,athkar");
 });
 
 test("المفضلة تتجاهل المعرّفات الغريبة وإعادة الربط تتوقف بعد ثلاث محاولات", () => {
