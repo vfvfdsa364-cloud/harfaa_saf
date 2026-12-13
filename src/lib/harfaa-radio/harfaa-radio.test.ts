@@ -18,11 +18,18 @@ test("إذاعة حرفة قناة لكل باب، والصوت الخارجي �
       assert.equal(channel.streamUrl, undefined, channel.id);
       continue;
     }
+    if (channel.streamUrl?.startsWith("/library/")) {
+      assert.equal(channel.streamUrl.endsWith(".mp3"), true, channel.id);
+      continue;
+    }
     assert.equal(channel.streamUrl!.startsWith("https://"), true);
     assert.ok(channel.sourceName, channel.id);
     assert.ok(csp.includes(new URL(channel.streamUrl!).origin), channel.streamUrl);
   }
-  assert.equal(HARFAA_CHANNELS.filter(isPlayableChannel).map((channel) => channel.id).join(), "quran,athkar");
+  assert.equal(
+    HARFAA_CHANNELS.filter(isPlayableChannel).map((channel) => channel.id).join(),
+    "quran,athkar,learn,maker-rights,customer-rights,environment,culture,news",
+  );
 });
 
 test("المفضلة تتجاهل المعرّفات الغريبة وإعادة الربط تتوقف بعد ثلاث محاولات", () => {

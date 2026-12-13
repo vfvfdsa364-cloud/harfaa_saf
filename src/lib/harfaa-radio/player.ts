@@ -246,7 +246,7 @@ async function sourceFor(channelId: string, streamUrl?: string) {
       return url;
     }
   }
-  return streamUrl && streamUrl.startsWith("https://") ? streamUrl : "";
+  if (streamUrl && (streamUrl.startsWith("https://") || streamUrl.startsWith("/library/"))) return streamUrl;
 }
 
 export function seekDesk(seconds: number) {

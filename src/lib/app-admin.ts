@@ -7,10 +7,11 @@ export const TRIAL_UNTIL_NOTE = "كل مطالبة عن العمل تُوجَّ�
 export const TRIAL_FREE = false;
 declare const __HARFAA_BUILD_ID__: string | undefined;
 
-export const APP_VERSION = "1.4.72";
+export const APP_VERSION = "1.4.73";
 export const APP_BUILD_ID = typeof __HARFAA_BUILD_ID__ === "string" && __HARFAA_BUILD_ID__ ? __HARFAA_BUILD_ID__ : APP_VERSION;
 
 export const APP_RELEASES = [
+  { version: "1.4.73", note: "رُفعت تسجيلات حرفة للمكتبة: التعليم، طريقة الطلب، الترشيد، والخبر. بلا أغاني ولا نصيحة طبية." },
   { version: "1.4.72", note: "مكتبة حرفة الصوتية تبث أذكار الصباح من مصدر عام موثّق، وبقية القنوات تنتظر تسجيلك." },
   { version: "1.4.71", note: "أُضيفت دار السلام وقنوات عربية وعالمية للراديو الحي، وصار اسم إذاعة حرفة: مكتبة حرفة الصوتية." },
   { version: "1.4.70", note: "راديو الإعدادات صار شريطاً صغيراً ينسدل عند الضغط." },
