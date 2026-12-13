@@ -128,12 +128,17 @@ function ensureAudio() {
     setSnap({ playing: true, paused: false, error: "", reconnecting: false });
   });
   el.addEventListener("pause", () => {
-    if (userStop || !wantPlay) return;
+    if (userStop || !wantPlay || el.loop) return;
     const mine = token;
     window.setTimeout(() => {
       if (mine !== token || userStop || !wantPlay || !el.paused) return;
       void el.play().catch(() => undefined);
     }, 300);
+  });
+  el.addEventListener("ended", () => {
+    if (!wantPlay || userStop) return;
+    el.currentTime = 0;
+    void el.play().catch(() => undefined);
   });
   el.addEventListener("error", () => {
     if (!el.error || el.error.code === 1 || userStop) return;
@@ -289,6 +294,7 @@ export function startDesk(channelId = snap.channelId): Promise<void> {
       el.pause();
       el.src = url;
     }
+    el.loop = url.startsWith("/library/") || url.startsWith("blob:");
     el.volume = snap.volume / 100;
     return el.play().then(() => {
       if (mine !== token) return;
