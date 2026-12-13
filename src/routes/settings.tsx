@@ -13,6 +13,8 @@ import { shareFullApp } from "@/lib/share";
 import { useT } from "@/lib/i18n";
 import { useApp, type Lang, type ThemeMode } from "@/lib/store";
 import { captainDeviceKey, deviceKey, forgetEdition } from "@/lib/device-key";
+import { resumeAccess } from "@/lib/access";
+import { eraseSignedAccount } from "@/lib/account";
 import { checkSessionStatus, lockAccount, signOutAccount } from "@/lib/access";
 import { listNotices } from "@/lib/notices";
 import { previewOrderRingtone, primeAudio, stopAlarm } from "@/lib/chime";
@@ -69,6 +71,7 @@ function SettingsPage() {
   const register = useApp((s) => s.register);
   const payments = useApp((s) => s.payments);
   const clearDevice = useApp((s) => s.clearDevice);
+  const wipe = useApp((s) => s.eraseLocal);
   const setAway = useApp((s) => s.setAway);
   const registered = isIraqiPhone(phone);
   const captain = useApp((s) => s.captain);
@@ -77,6 +80,9 @@ function SettingsPage() {
   const role = useApp((s) => s.role);
   const [shareNote, setShareNote] = useState("");
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const [deleteAsk, setDeleteAsk] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteNote, setDeleteNote] = useState("");
   const [captainForm, setCaptainForm] = useState(false);
   const [publicCode, setPublicCode] = useState("");
   const t = useT();
@@ -106,6 +112,31 @@ function SettingsPage() {
       stop = true;
     };
   }, [captainMode, captain?.phone, phone]);
+
+  async function removeAccount() {
+    const clean = ((captainMode ? captain?.phone : phone) || phone).replace(/\s/g, "");
+    if (!isIraqiPhone(clean)) {
+      setDeleteNote("سجل الدخول أولاً.");
+      return;
+    }
+    setDeleteBusy(true);
+    setDeleteNote("");
+    try {
+      const key = captainMode
+        ? await captainDeviceKey(clean).catch(() => deviceKey("captain"))
+        : await deviceKey("customer");
+      await resumeAccess({ data: { phone: clean, deviceKey: key } }).catch(() => undefined);
+      await eraseSignedAccount({ data: { phone: clean, deviceKey: key } });
+      forgetEdition(captainMode ? "captain" : "customer");
+      wipe();
+      setDeleteAsk(false);
+      setDeleteNote("حُذف الحساب. للرجوع سجّل من جديد.");
+    } catch (reason) {
+      setDeleteNote(reason instanceof Error ? reason.message : "تعذر الحذف.");
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
 
   const look = (
     <Group title="المظهر" open={false}>
@@ -565,14 +596,30 @@ function SettingsPage() {
       </div>
       {about}
       <div className="mt-6 grid gap-2 pb-4">
-        <Link
-          to="/privacy"
-          hash="delete-account"
-          className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white text-sm font-bold text-[#9f1d1d] ring-1 ring-[#9f1d1d]/40"
-        >
-          <Trash2 className="size-4" />
-          حذف الحساب
-        </Link>
+        {deleteAsk ? (
+          <button
+            type="button"
+            disabled={deleteBusy}
+            onClick={() => void removeAccount()}
+            className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-[#9f1d1d] text-sm font-bold text-white disabled:opacity-50"
+          >
+            <Trash2 className="size-4" />
+            {deleteBusy ? "جارٍ الحذف…" : "نعم، احذف الحساب"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => { setDeleteAsk(true); setDeleteNote(""); }}
+            className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white text-sm font-bold text-[#9f1d1d] ring-1 ring-[#9f1d1d]/40"
+          >
+            <Trash2 className="size-4" />
+            حذف الحساب
+          </button>
+        )}
+        {deleteAsk && !deleteBusy ? (
+          <button type="button" onClick={() => setDeleteAsk(false)} className="h-11 text-sm font-bold text-stone">تراجع</button>
+        ) : null}
+        {deleteNote ? <p className="text-center text-sm font-bold text-[#9f1d1d]">{deleteNote}</p> : null}
         <button
           type="button"
           onClick={() => {
