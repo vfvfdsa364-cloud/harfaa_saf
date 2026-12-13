@@ -20,6 +20,7 @@ import { wazeNav } from "@/lib/geo";
 import { captainFormWarn } from "@/lib/form-warn";
 import { OfficialIdWarningBanner, useOfficialIdStatus } from "@/components/official-id-notice";
 import { captainDeviceKey, deviceKey } from "@/lib/device-key";
+import { keepInstallPrompt, openInPhoneBrowser, type InstallPrompt } from "@/lib/pwa-install";
 import { readMyHarfaaCode } from "@/lib/harfaa-code";
 
 export function CaptainHome() {
@@ -39,17 +40,7 @@ export function CaptainHome() {
 }
 
 function openCaptainBrowser(url: string) {
-  const android = /Android/i.test(navigator.userAgent);
-  const standalone =
-    window.matchMedia("(display-mode: standalone)").matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  const webview = android && /; wv\)|WebView/i.test(navigator.userAgent);
-  if (android && (standalone || webview)) {
-    const bare = url.replace(/^https?:\/\//, "");
-    window.location.href = `intent://${bare}#Intent;scheme=https;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(url)};end`;
-    return;
-  }
-  window.location.assign(url);
+  openInPhoneBrowser(url);
 }
 
 function CaptainInstall() {
@@ -58,11 +49,16 @@ function CaptainInstall() {
   const prompt = useRef<InstallPrompt | null>(null);
 
   useEffect(() => {
+    const auto = new URLSearchParams(window.location.search).get("install") === "1";
     const keep = (event: Event) => {
-      event.preventDefault();
+      keepInstallPrompt(event);
       const next = event as InstallPrompt;
       prompt.current = next;
-      (window as Window & { __harfaInstall?: InstallPrompt }).__harfaInstall = next;
+      if (!auto) return;
+      prompt.current = null;
+      void next.prompt().then(() => next.userChoice).then((choice) => {
+        if (choice.outcome === "accepted") setHint("بدأ تثبيت كابتن حرفة.");
+      });
     };
     const saved = (window as Window & { __harfaInstall?: InstallPrompt }).__harfaInstall;
     if (saved) prompt.current = saved;
@@ -118,11 +114,6 @@ function CaptainInstall() {
     </section>
   );
 }
-
-type InstallPrompt = Event & {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-};
 
 function WakeSwitch({ captain }: { captain: CaptainProfile }) {
   const smartNotify = useApp((s) => s.smartNotify);

@@ -29,6 +29,7 @@ import { applySeamlessUpdate, stripFreshQueryParam } from "@/lib/fresh-load";
 import { formWarn } from "@/lib/form-warn";
 import { deviceKey } from "@/lib/device-key";
 import { useT } from "@/lib/i18n";
+import { keepInstallPrompt } from "@/lib/pwa-install";
 import { droppedName, useApp } from "@/lib/store";
 
 const NAV = [
@@ -668,7 +669,7 @@ function InstallBar() {
     const safari = ios && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/i.test(ua);
     if (safari) setMode("ios");
     const onPrompt = (event: Event) => {
-      event.preventDefault();
+      keepInstallPrompt(event);
       prompt.current = event as BeforeInstallPromptEvent;
       setMode("android");
     };

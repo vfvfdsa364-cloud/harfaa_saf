@@ -16,6 +16,7 @@ import {
   tradeGroups,
   type Trade,
 } from "@/data/catalog";
+import { installCaptain, installCustomer } from "@/lib/pwa-install";
 import { arNum, captainsLabel, iqd } from "@/lib/format";
 import { isBookingTrade } from "@/lib/visit";
 import { isTimedTrade } from "@/lib/timed-trade";
@@ -55,28 +56,12 @@ export const Route = createFileRoute("/")({
   component: Home,
 });
 
-function installCaptain() {
-  const url = "/captain?edition=captain";
-  const android = /Android/i.test(navigator.userAgent);
-  const standalone =
-    window.matchMedia("(display-mode: standalone)").matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  const webview = android && /; wv\)|WebView/i.test(navigator.userAgent);
-  if (android && (standalone || webview)) {
-    const abs = "https://harfaa.com/captain?edition=captain";
-    const bare = abs.replace(/^https?:\/\//, "");
-    window.location.href = `intent://${bare}#Intent;scheme=https;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(abs)};end`;
-    return;
-  }
-  window.location.assign(url);
-}
-
 function Welcome({ onEnter }: { onEnter: (query: string) => void }) {
   const cityId = useApp((s) => s.cityId);
   const setCity = useApp((s) => s.setCity);
-  const openGate = useApp((s) => s.openGate);
   const [q, setQ] = useState("");
   const [read, setRead] = useState("");
+  const [installNote, setInstallNote] = useState("");
   const sheet = read === "cities"
     ? { title: "المحافظات", body: CITIES.map((city) => city.name).join(" · ") }
     : read === "trades"
@@ -120,10 +105,21 @@ function Welcome({ onEnter }: { onEnter: (query: string) => void }) {
             <button type="submit" className="harfaa-tap mt-1 h-[3.25rem] rounded-2xl bg-[#146c36] text-base font-bold text-white shadow-[0_8px_20px_rgba(20,108,54,0.22)]">ابحث الآن</button>
           </form>
           <div className="mt-5 grid grid-cols-2 gap-2 text-center text-sm font-bold text-[#10233d]">
-            <button type="button" onClick={() => openGate()} className="harfaa-tap rounded-2xl bg-[#146c36] px-2 py-3 text-white">أنا زبون</button>
+            <button
+              type="button"
+              onClick={() => {
+                void installCustomer().then((result) => {
+                  setInstallNote(result === "manual" ? "من قائمة المتصفح اختر تثبيت التطبيق." : "");
+                });
+              }}
+              className="harfaa-tap rounded-2xl bg-[#146c36] px-2 py-3 text-white"
+            >
+              أنا زبون
+            </button>
             <button type="button" onClick={installCaptain} className="harfaa-tap rounded-2xl bg-[#10233d] px-2 py-3 text-white">أنا كابتن</button>
           </div>
-          <p className="mt-2 text-center text-[12px] leading-5 text-[#4d6074]">يفتح المتصفح ويثبّت أيقونة «كابتن حرفة» وحدها، بعيداً عن نسخة الزبون.</p>
+          <p className="mt-2 text-center text-[12px] leading-5 text-[#4d6074]">أنا زبون يثبّت تطبيق حرفة. أنا كابتن يثبّت تطبيق كابتن حرفة.</p>
+          {installNote ? <p className="mt-1 text-center text-[12px] font-bold text-[#10233d]">{installNote}</p> : null}
           <p className="mt-3 text-center text-[13px]">
             <a href="/sub" className="font-bold text-[#4d6074] transition-colors hover:text-[#146c36]">أو اطلب عبر الخريطة</a>
           </p>
