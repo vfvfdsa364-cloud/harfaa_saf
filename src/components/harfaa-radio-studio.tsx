@@ -1,12 +1,18 @@
 import { Radio, Volume2, Bluetooth, Disc, Play, Square, Sliders, Car, Zap } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/cn";
+import { HARFAA_CHANNELS, isPlayableChannel } from "@/lib/harfaa-radio/channels";
+import { HARFAA_RADIO_ENABLED } from "@/lib/harfaa-radio/flag";
+import { deskChannel, getDesk, pauseDesk, selectDesk, setDeskVolume, startDesk, stopDesk, subscribeDesk } from "@/lib/harfaa-radio/player";
 import { RADIO_STATIONS } from "@/lib/radio-stations";
 import { getRadio, radioAnalyser, radioStation, selectRadio, setRadioMix, stopRadio, subscribeRadio, toggleRadio } from "@/lib/radio-player";
 
 export function HarfaaRadioStudio() {
   const radio = useSyncExternalStore(subscribeRadio, getRadio, getRadio);
+  const desk = useSyncExternalStore(subscribeDesk, getDesk, getDesk);
+  const [band, setBand] = useState<"satellite" | "harfaa">("satellite");
   const activeStation = radioStation(radio.stationId);
+  const channel = deskChannel();
   const [bluetoothConnected, setBluetoothConnected] = useState(false);
   const [btDeviceName, setBtDeviceName] = useState("");
   const [scanningBt, setScanningBt] = useState(false);
@@ -97,7 +103,32 @@ export function HarfaaRadioStudio() {
           </div>
           <div>
             <h2 className="text-base font-extrabold text-[#10233d]">استوديو راديو ومضخم صوت عراقي</h2>
-            <p className="text-xs text-stone">يبقى البث شغّالاً وأنت تتصفح حرفة أو الهاتف أو اللابتوب، ولا ينقطع إلا بالإطفاء.</p>
+            {HARFAA_RADIO_ENABLED ? (
+              <div className="mt-1 grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBand("satellite");
+                    stopDesk();
+                  }}
+                  className={cn("h-8 rounded-xl text-[11px] font-extrabold", band === "satellite" ? "bg-[#10233d] text-white" : "bg-[#f3f6fa] text-[#10233d] ring-1 ring-line")}
+                >
+                  راديو فضائي
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBand("harfaa");
+                    stopRadio();
+                  }}
+                  className={cn("h-8 rounded-xl text-[11px] font-extrabold", band === "harfaa" ? "bg-[#10233d] text-white" : "bg-[#f3f6fa] text-[#10233d] ring-1 ring-line")}
+                >
+                  إذاعة حرفة
+                </button>
+              </div>
+            ) : (
+              <p className="text-xs text-stone">يبقى البث شغّالاً وأنت تتصفح حرفة أو الهاتف أو اللابتوب، ولا ينقطع إلا بالإطفاء.</p>
+            )}
           </div>
         </div>
         <button
@@ -123,27 +154,36 @@ export function HarfaaRadioStudio() {
       <div className="mt-4 overflow-hidden rounded-2xl bg-gradient-to-br from-[#10233d] to-[#1a385c] p-4 text-white shadow-md">
         <div className="flex items-center justify-between">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f0c014] px-3 py-1 text-[11px] font-extrabold text-[#1c1712]">
-            <Disc className={cn("size-3.5", radio.playing && "animate-spin")} />
-            {radio.playing ? "يبث حتى مع خروجك" : "متوقف"}
+            <Disc className={cn("size-3.5", (band === "harfaa" ? desk.playing : radio.playing) && "animate-spin")} />
+            {band === "harfaa" ? (desk.playing ? "إذاعة حرفة تبث" : "إذاعة حرفة") : radio.playing ? "يبث حتى مع خروجك" : "متوقف"}
           </span>
-          <span className="font-mono text-xs text-white/70">{activeStation.freq}</span>
+          <span className="font-mono text-xs text-white/70">{band === "harfaa" ? "حرفة" : activeStation.freq}</span>
         </div>
 
         <div className="mt-3 flex items-center justify-between gap-3">
           <div>
-            <p className="text-lg font-black">{activeStation.name}</p>
-            <p className="text-xs text-white/70">{activeStation.city}</p>
+            <p className="text-lg font-black">{band === "harfaa" ? channel.name : activeStation.name}</p>
+            <p className="text-xs text-white/70">{band === "harfaa" ? channel.program : activeStation.city}</p>
           </div>
           <button
             type="button"
-            onClick={() => void toggleRadio(activeStation.id)}
-            className="flex size-12 items-center justify-center rounded-2xl bg-[#f0c014] text-[#1c1712] shadow-md transition-transform active:scale-95"
-            aria-label={radio.playing ? "إطفاء الراديو" : "تشغيل الراديو"}
+            onClick={() => {
+              if (band === "harfaa") {
+                if (desk.playing) pauseDesk();
+                else void startDesk(channel.id);
+                return;
+              }
+              void toggleRadio(activeStation.id);
+            }}
+            disabled={band === "harfaa" && !isPlayableChannel(channel)}
+            className="flex size-12 items-center justify-center rounded-2xl bg-[#f0c014] text-[#1c1712] shadow-md transition-transform active:scale-95 disabled:opacity-40"
+            aria-label={band === "harfaa" ? (desk.playing ? "إيقاف إذاعة حرفة" : "تشغيل إذاعة حرفة") : radio.playing ? "إطفاء الراديو" : "تشغيل الراديو"}
           >
-            {radio.playing ? <Square className="size-5 fill-current" /> : <Play className="size-5 fill-current ms-0.5" />}
+            {(band === "harfaa" ? desk.playing : radio.playing) ? <Square className="size-5 fill-current" /> : <Play className="size-5 fill-current ms-0.5" />}
           </button>
         </div>
-        {radio.error ? <p className="mt-2 text-xs font-bold text-[#f0c014]">{radio.error}</p> : null}
+        {band === "harfaa" && desk.error ? <p className="mt-2 text-xs font-bold text-[#f0c014]">{desk.error}</p> : null}
+        {band !== "harfaa" && radio.error ? <p className="mt-2 text-xs font-bold text-[#f0c014]">{radio.error}</p> : null}
 
         <div className="mt-3.5 rounded-xl bg-black/30 p-2 ring-1 ring-white/10">
           <div className="flex items-center justify-between mb-1 px-1">
@@ -156,7 +196,20 @@ export function HarfaaRadioStudio() {
 
       <div className="mt-4">
         <label className="block text-xs font-bold text-stone">
-          اختر الإذاعة
+          {band === "harfaa" ? "قناة إذاعة حرفة" : "اختر الإذاعة"}
+          {band === "harfaa" ? (
+            <select
+              value={channel.id}
+              onChange={(event) => void selectDesk(event.target.value)}
+              className="mt-1 h-12 w-full rounded-2xl bg-white px-3 text-sm font-bold text-[#10233d] ring-1 ring-[#10233d]/10"
+            >
+              {HARFAA_CHANNELS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}{isPlayableChannel(item) ? "" : " · بانتظار الاعتماد"}
+                </option>
+              ))}
+            </select>
+          ) : (
           <select
             value={activeStation.id}
             onChange={(event) => void selectRadio(event.target.value)}
@@ -168,11 +221,17 @@ export function HarfaaRadioStudio() {
               </option>
             ))}
           </select>
+          )}
         </label>
         <p className="mt-2 text-[11px] leading-5 text-stone">
           التنقل داخل حرفة، أو تصفح الهاتف واللابتوب، لا يطفئ البث. الإطفاء من هنا أو من الشريط أسفل الشاشة. إغلاق التطبيق من قائمة التطبيقات يوقفه لأن الجهاز يغلق الصفحة.
         </p>
-        {radio.playing ? (
+        {band === "harfaa" && desk.playing ? (
+          <button type="button" onClick={() => stopDesk()} className="mt-2 h-10 rounded-xl bg-[#10233d] px-4 text-xs font-bold text-white">
+            إطفاء نهائي
+          </button>
+        ) : null}
+        {band !== "harfaa" && radio.playing ? (
           <button type="button" onClick={() => stopRadio()} className="mt-2 h-10 rounded-xl bg-[#10233d] px-4 text-xs font-bold text-white">
             إطفاء نهائي
           </button>
@@ -185,7 +244,7 @@ export function HarfaaRadioStudio() {
             <Sliders className="size-4 text-[#146c36]" />
             <span>مضخم الصوت ومؤثرات الستريو الرقمية (DSP)</span>
           </span>
-          <span className="font-mono text-xs font-bold text-[#146c36]">{radio.volume}% (مضخم {radio.amplifierGain.toFixed(1)}x)</span>
+          <span className="font-mono text-xs font-bold text-[#146c36]">{band === "harfaa" ? desk.volume : radio.volume}%</span>
         </div>
 
         <div className="mt-3 flex items-center gap-3">
@@ -194,8 +253,12 @@ export function HarfaaRadioStudio() {
             type="range"
             min="0"
             max="100"
-            value={radio.volume}
-            onChange={(e) => setRadioMix({ volume: Number(e.target.value) })}
+            value={band === "harfaa" ? desk.volume : radio.volume}
+            onChange={(e) => {
+              const next = Number(e.target.value);
+              if (band === "harfaa") setDeskVolume(next);
+              else setRadioMix({ volume: next });
+            }}
             className="h-2 w-full cursor-pointer accent-[#146c36]"
           />
         </div>

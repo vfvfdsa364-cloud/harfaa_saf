@@ -28,8 +28,6 @@ import { enableCaptainPush, enableLivePush } from "@/lib/wake-push";
 import { cn } from "@/lib/cn";
 import { readMyIdentity, renewMyFile } from "@/lib/identity-desk";
 import { HarfaaRadioStudio } from "@/components/harfaa-radio-studio";
-import { HarfaaRadioDesk } from "@/components/harfaa-radio-desk";
-import { HARFAA_RADIO_ENABLED } from "@/lib/harfaa-radio/flag";
 
 export const Route = createFileRoute("/settings")({
   component: SettingsPage,
@@ -594,17 +592,8 @@ function SettingsPage() {
       </Fold>
       )}
       {pay}
-      <div className="mt-4 grid items-start gap-3 xl:grid-cols-2">
-        <div>
-          <p className="mb-2 text-sm font-extrabold text-[#10233d]">الراديو الفضائي</p>
-          <HarfaaRadioStudio />
-        </div>
-        {HARFAA_RADIO_ENABLED ? (
-          <div>
-            <p className="mb-2 text-sm font-extrabold text-[#10233d]">إذاعة حرفة</p>
-            <HarfaaRadioDesk embedded />
-          </div>
-        ) : null}
+      <div className="mt-4">
+        <HarfaaRadioStudio />
       </div>
       {about}
       <div className="mt-6 grid gap-2 pb-4">
