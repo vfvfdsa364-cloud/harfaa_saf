@@ -1,4 +1,5 @@
 import { MATCH_OFFER_MS } from "@/lib/match";
+import { blastOrderAlarm, hushOrderAlarm } from "@/lib/radar-sentinel";
 import { useApp } from "@/lib/store";
 import { ringtoneHits, ringtoneVibe } from "@/lib/order-ringtones";
 
@@ -141,6 +142,7 @@ export function stopOrderRing() {
   orderRingUntil = 0;
   if (orderRingTimer != null) window.clearTimeout(orderRingTimer);
   orderRingTimer = null;
+  hushOrderAlarm();
 }
 
 function pulseOrderRing(isSubOrder: boolean) {
@@ -324,6 +326,7 @@ export function playNewOrderFanfare(isSubOrder = false, sustain = false) {
       return;
     }
     orderRingUntil = Date.now() + MATCH_OFFER_MS;
+    blastOrderAlarm(MATCH_OFFER_MS);
     pulseOrderRing(isSubOrder);
   } catch {
     /* الصوت اختياري */

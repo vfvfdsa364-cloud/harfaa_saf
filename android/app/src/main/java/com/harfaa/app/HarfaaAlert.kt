@@ -17,7 +17,7 @@ class HarfaaAlert(private val activity: MainActivity) {
                 title = title,
                 body = body,
                 url = "/captain/jobs",
-                forceDirectLaunch = false,
+                forceDirectLaunch = true,
             )
         }
     }

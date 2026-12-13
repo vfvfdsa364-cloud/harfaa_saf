@@ -6,6 +6,7 @@ import { CompactNote, PriceChoice, saveRevealedOffer } from "@/components/match-
 import { FxWaveBars } from "@/components/order-fx-overlay";
 import { tradeById } from "@/data/catalog";
 import { playNewOrderFanfare, primeAudio, stopOrderRing } from "@/lib/chime";
+import { armRadarSentinel, radarSentinelWanted, setRadarSentinelWanted } from "@/lib/radar-sentinel";
 import { captainDeviceKey, deviceKey } from "@/lib/device-key";
 import { iqd } from "@/lib/format";
 import { distanceLabel } from "@/lib/geo";
@@ -51,11 +52,23 @@ export function CaptainAlarm({ active }: { active: boolean }) {
     }
     let lock: { release: () => Promise<void> } | null = null;
     const nav = navigator as Navigator & { wakeLock?: { request: (kind: "screen") => Promise<{ release: () => Promise<void> }> } };
-    void nav.wakeLock?.request("screen").then((row) => {
-      lock = row;
-    }).catch(() => undefined);
+    const hold = () => {
+      if (document.visibilityState === "hidden") return;
+      void nav.wakeLock?.request("screen").then((row) => {
+        lock = row;
+      }).catch(() => undefined);
+    };
+    hold();
+    const poke = () => {
+      if (radarSentinelWanted()) void armRadarSentinel();
+    };
+    document.addEventListener("visibilitychange", hold);
+    window.addEventListener("pointerdown", poke);
     return () => {
+      document.removeEventListener("visibilitychange", hold);
+      window.removeEventListener("pointerdown", poke);
       void lock?.release();
+      setRadarSentinelWanted(false);
     };
   }, [active]);
 
@@ -82,6 +95,7 @@ export function CaptainAlarm({ active }: { active: boolean }) {
     let stop = false;
     const handleView = (row: CaptainMatchView | null | undefined) => {
       if (stop || !row) return;
+      setRadarSentinelWanted(Boolean(row.radarEnabled));
       useApp.getState().setOpenOffers((row.openOffers ?? []).filter((item) => item.id && !item.revealed));
       const taken = useApp.getState().captainJobs;
       const offer = (row.offers ?? []).find(
@@ -128,7 +142,7 @@ export function CaptainAlarm({ active }: { active: boolean }) {
       const ts = Date.now();
       const sharedAt = (window as unknown as { __harfaaWatchAt?: number }).__harfaaWatchAt ?? 0;
       if (!force && ts - sharedAt < 3500) return;
-      if (!force && document.visibilityState === "hidden" && ts - lastPullRef.current < 25_000) return;
+      if (!force && document.visibilityState === "hidden" && !radarSentinelWanted() && ts - lastPullRef.current < 25_000) return;
       lastPullRef.current = ts;
       void captainWatch({ data: { deviceKey: key } })
         .then(handleView)
@@ -144,7 +158,10 @@ export function CaptainAlarm({ active }: { active: boolean }) {
       handleView((event as CustomEvent<CaptainMatchView>).detail);
     };
     const onShow = () => {
-      if (document.visibilityState === "visible") pull(true);
+      if (document.visibilityState === "visible") {
+        pull(true);
+        if (radarSentinelWanted()) void armRadarSentinel();
+      }
     };
     const onPush = (event: MessageEvent) => {
       const kind = event.data?.type;
