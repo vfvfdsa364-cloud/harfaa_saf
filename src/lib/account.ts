@@ -232,10 +232,6 @@ export const eraseAccount = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-export async function purgeAccount(phone: string) {
-  await wipeAccount(phone);
-}
-
 async function wipeAccount(phone: string) {
   if (phone === (await ownerHandset())) throw new Error("رقم حرفة ومحفظته لا يُحذفان من التطبيق.");
   const sql = await db();

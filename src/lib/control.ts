@@ -1045,8 +1045,14 @@ export const decideDeleteRequest = createServerFn({ method: "POST" })
       await sql`update privacy_requests set status = 'rejected' where id = ${data.id}`;
       return { ok: true as const, removed: false as const };
     }
-    const { purgeAccount } = await import("@/lib/account");
-    await purgeAccount(row.phone);
+    const now = Date.now();
+    const people = await sql<{ name: string }>`select name from members where phone = ${row.phone} limit 1`;
+    await stampRenew(sql, [row.phone]);
+    await wipePhone(sql, row.phone);
+    await sql`
+      insert into owner_trash (id, phone, label, days, purge_at, created_at)
+      values (${`t-${now}-${row.phone}`}, ${row.phone}, ${people[0]?.name || row.phone}, ${30}, ${now + 30 * 24 * 60 * 60 * 1000}, ${now})
+    `.catch(() => undefined);
     await sql`update privacy_requests set status = 'done' where id = ${data.id}`;
     return { ok: true as const, removed: true as const };
   });
