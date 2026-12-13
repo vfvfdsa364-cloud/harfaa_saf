@@ -12,8 +12,8 @@ android {
         minSdk = 24
         targetSdk = 36
         def published = System.getenv("GITHUB_RUN_NUMBER")
-        versionCode = published ? 100 + published.toInteger() : 3
-        versionName = "1.4.51"
+        versionCode = published ? Math.max(168, 100 + published.toInteger()) : 168
+        versionName = "1.4.68"
     }
 
     bundle {
