@@ -465,8 +465,8 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
           onPointerDownOutside={(e) => {
             if (shift < 48) e.preventDefault();
           }}
-          style={{ transform: shift ? `translateY(${shift}px)` : undefined }}
-          className="harfaa-sheet-in sheet-max fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-md overflow-y-auto rounded-t-3xl bg-paper p-5 text-ink shadow-xl"
+          style={{ transform: shift ? `translateY(${shift}px)` : undefined, touchAction: "pan-y" }}
+          className="harfaa-sheet-in sheet-max fixed inset-x-0 bottom-0 z-50 mx-auto w-full min-w-0 max-w-md overflow-x-hidden overflow-y-auto overscroll-x-none rounded-t-3xl bg-paper p-5 text-ink shadow-xl"
         >
           <button
             type="button"
@@ -479,8 +479,8 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
           >
             <span className="h-1.5 w-16 rounded-full bg-[#1a4f86]" />
           </button>
-          <div className="mb-4 flex items-start justify-between gap-3">
-            <div>
+          <div className="mb-4 flex min-w-0 items-start justify-between gap-3">
+            <div className="min-w-0">
               <Dialog.Title className="text-lg font-bold">{fromSub ? "طلب فرعي على الخريطة" : makerName ? `طلب من ${makerName}` : "طلب مفتوح"}</Dialog.Title>
               <Dialog.Description className="text-sm text-stone">
                 {trade.name} · {way === "shop" ? "الوجهة موقع / محل الكابتن (المسار المعكوس)" : fromSub ? "الوجهة دبوس كرة القدم المحدد على الخريطة" : "الوجهة موقع هاتفك"}، والربط برقمك حتى التقييم
@@ -505,7 +505,7 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
           {sent ? (
             <Wait live={live} foundName={foundName} tradeId={tradeId} fromSub={fromSub} />
           ) : fromSub ? (
-            <form onSubmit={submit} className="grid gap-3">
+            <form onSubmit={submit} className="grid w-full min-w-0 max-w-full gap-3 overflow-x-hidden">
               {booking && (
                 <div className="grid gap-1.5 rounded-2xl bg-[#f4f8fc] p-2.5 text-[#10233d] ring-1 ring-[#8eb4d4]">
                   <p className="text-xs font-bold text-[#10233d]">طريقة اللقاء (من يتجه لمن؟)</p>
@@ -535,7 +535,7 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
               </button>
             </form>
           ) : (
-            <form onSubmit={submit} className="grid gap-3">
+            <form onSubmit={submit} className="grid w-full min-w-0 max-w-full gap-3 overflow-x-hidden">
               <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#f4f8fc] p-1 ring-1 ring-[#8eb4d4]/70">
                 <button
                   type="button"
@@ -777,14 +777,14 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
 
                   <div className="grid gap-1.5">
                     <span className="text-xs font-bold text-[#10233d]">متى تريد الكابتن؟</span>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid min-w-0 grid-cols-3 gap-1.5">
                       {WHEN_OPTIONS.map((item) => (
                         <button
                           key={item.id}
                           type="button"
                           onClick={() => setWhen(item.id)}
                           className={cn(
-                            "harfaa-tap h-10 rounded-xl text-xs font-bold transition",
+                            "harfaa-tap h-10 min-w-0 rounded-xl text-xs font-bold break-words transition",
                             when === item.id ? "bg-[#123a66] text-white" : "bg-[#f4f8fc] text-[#10233d] ring-1 ring-[#8eb4d4]",
                           )}
                         >
@@ -832,14 +832,14 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
                     </>
                   )}
 
-                  <div className="sticky bottom-0 -mx-5 border-t border-line/60 bg-paper px-5 pb-1 pt-2.5">
+                  <div className="sticky bottom-0 border-t border-line/60 bg-paper pb-1 pt-2.5">
                     <FormAlert text={error} />
                     <button
                       type="button"
                       onClick={goToPriceStep}
-                      className="harfaa-tap flex h-13 w-full items-center justify-between rounded-2xl bg-[#10233d] px-4 text-sm font-bold text-white shadow-sm"
+                      className="harfaa-tap flex h-13 w-full min-w-0 items-center justify-between gap-2 rounded-2xl bg-[#10233d] px-4 text-sm font-bold text-white shadow-sm"
                     >
-                      <span>التالي: خيارات السعر للكابتن</span>
+                      <span className="min-w-0 text-start leading-5">التالي: خيارات السعر للكابتن</span>
                       <span className="flex items-center gap-1 text-xs font-bold text-[#f0c014] tabular-nums">
                         <span>{iqd(activeRecommended)}</span>
                         <ChevronLeft className="size-4" />
@@ -850,8 +850,8 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
               ) : (
                 <div className="harfaa-fade-up grid gap-3">
                   <section className="rounded-2xl bg-[#f4f8fc] p-3.5 text-[#10233d] ring-1 ring-[#8eb4d4]">
-                    <div className="flex items-center justify-between gap-2 border-b border-[#8eb4d4]/40 pb-2">
-                      <h3 className="text-xs font-bold text-[#10233d]">ملخص التفاصيل التي ستصل للكابتن</h3>
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-[#8eb4d4]/40 pb-2">
+                      <h3 className="min-w-0 flex-1 text-xs font-bold leading-5 text-[#10233d]">ملخص التفاصيل التي ستصل للكابتن</h3>
                       <button
                         type="button"
                         onClick={() => {
@@ -887,9 +887,9 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
                         </div>
                       )}
                       {pickedEntries.map((entry) => (
-                        <div key={entry.id} className="flex items-baseline justify-between gap-2">
-                          <dt className="text-[#4e5d6e]">{entry.label}</dt>
-                          <dd className="text-end font-bold text-[#10233d]">{entry.value}</dd>
+                        <div key={entry.id} className="flex min-w-0 items-baseline justify-between gap-3">
+                          <dt className="shrink-0 text-[#4e5d6e]">{entry.label}</dt>
+                          <dd className="min-w-0 text-end font-bold break-words text-[#10233d]">{entry.value}</dd>
                         </div>
                       ))}
                       <div className="flex items-baseline justify-between gap-2">
@@ -908,8 +908,8 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
                   </section>
 
                   <section className="grid gap-2.5 rounded-2xl bg-white p-3.5 text-[#10233d] ring-1 ring-line">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h3 className="text-sm font-bold text-[#10233d]">
+                    <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                      <h3 className="min-w-0 flex-1 text-sm font-bold leading-6 text-[#10233d]">
                         {isPassenger
                           ? "خيارات الكروة ليوافق عليها الكابتن"
                           : isGeneralWorker && workerQuote
@@ -924,7 +924,7 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
                       <p className="text-xs leading-5 text-[#4e5d6e]">{serviceEstimate.reason}</p>
                     )}
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid min-w-0 grid-cols-3 gap-1.5">
                       {activePresets.map((preset) => {
                         const selected = Number(price) === preset.amount;
                         return (
@@ -937,13 +937,13 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
                               setPrice(String(preset.amount));
                             }}
                             className={cn(
-                              "harfaa-tap flex min-h-[4.5rem] flex-col items-center justify-center gap-0.5 rounded-2xl px-1.5 py-2 text-center transition-all",
+                              "harfaa-tap flex min-h-[4.5rem] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-2 text-center transition-all",
                               selected
                                 ? "bg-[#146c36] text-white shadow-sm ring-2 ring-[#146c36]/30"
                                 : "bg-[#f4f8fc] text-[#10233d] ring-1 ring-[#8eb4d4] hover:bg-[#e7f1fa]",
                             )}
                           >
-                            <span className="text-[11px] font-bold leading-tight">{preset.label}</span>
+                            <span className="max-w-full text-[11px] font-bold leading-tight break-words">{preset.label}</span>
                             <span className="text-sm font-extrabold tabular-nums">{iqd(preset.amount)}</span>
                             <span className={cn("text-[10px] leading-tight", selected ? "text-white/85" : "text-[#4e5d6e]")}>
                               {preset.hint}
@@ -991,7 +991,7 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
                     </p>
                   </section>
 
-                  <div className="sticky bottom-0 -mx-5 border-t border-line/60 bg-paper px-5 pb-1 pt-2.5">
+                  <div className="sticky bottom-0 border-t border-line/60 bg-paper pb-1 pt-2.5">
                     <FormAlert text={error} />
                     <div className="flex items-center gap-2">
                       <button
