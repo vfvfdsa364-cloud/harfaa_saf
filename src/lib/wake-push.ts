@@ -245,20 +245,9 @@ export async function enableLivePush(
         ping: true,
       },
     });
-    if (!quiet) {
-      await reg.showNotification("التنبيه شغّال", {
-        body: "يصل الطلب حتى لو الشاشة مقفلة. الإشعار يبقى حتى تفتحه.",
-        icon: "/icon-192.png",
-        tag: "harfaa-wake",
-        renotify: true,
-        requireInteraction: true,
-        vibrate: [120, 60, 120],
-      } as NotificationOptions);
-    }
     return "on";
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : "";
-    return `إيقاظ الشاشة المقفلة انرفض من الهاتف. ${detail}`.trim();
+  } catch {
+    return "تعذر تحديث الربط. أعد المحاولة من إعدادات الهاتف.";
   }
 }
 

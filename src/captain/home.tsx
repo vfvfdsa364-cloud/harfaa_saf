@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { Navigation } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CaptainJobCard } from "@/captain/job-card";
-import { CaptainJumpCard } from "@/components/captain-jump-card";
 import { CaptainMatch, CaptainReadiness } from "@/components/match-desk";
 import { CaptainRegister } from "@/captain/register";
 import { CardShop } from "@/captain/credit";
@@ -133,8 +132,8 @@ function WakeSwitch({ captain }: { captain: CaptainProfile }) {
         disabled={waking || armed}
         onClick={() => {
           setWaking(true);
-          void enableCaptainPush(captain).then((result) => {
-            setWake(result);
+          void enableCaptainPush(captain, true).then((result) => {
+            setWake(result === "on" ? "on" : "");
             setWaking(false);
           });
         }}
@@ -149,7 +148,6 @@ function WakeSwitch({ captain }: { captain: CaptainProfile }) {
         </span>
         <span className="shrink-0 text-[11px] text-white/70">{armed ? "شغال" : "تفعيل"}</span>
       </button>
-      {wake && wake !== "on" && <p className="mt-1 text-xs font-semibold text-[#9f1d1d]">{wake}</p>}
     </div>
   );
 }
@@ -226,7 +224,6 @@ function Board({ captain }: { captain: CaptainProfile }) {
           <WakeSwitch captain={captain} />
         </div>
       </section>
-      <CaptainJumpCard captain={captain} />
       <CaptainMatch />
       {accepted.map((job) => (
         <div key={job.id} className="mt-3">
@@ -285,7 +282,7 @@ export function CaptainDesk() {
   const offer = captain.offer ?? 0;
   const offered = Math.round((captain.price * (100 - offer)) / 100);
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-5">
       <details className="rounded-2xl bg-[#1c1712] text-[#fff8f4]">
         <summary className="cursor-pointer list-none px-4 py-3 text-sm font-bold [&::-webkit-details-marker]:hidden">بياناتي</summary>
         <div className="border-t border-white/10 px-4 py-3 text-sm">
