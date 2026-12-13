@@ -42,6 +42,11 @@ if ("serviceWorker" in navigator) {
       if (!hadController || reloading) return;
       if (location.pathname.indexOf("/pay/") === 0) return;
       try {
+        if (sessionStorage.getItem("harfaa-radio") === "on") return;
+      } catch {
+        /* الراديو يستمر ولا نعيد تحميل الصفحة أثناء البث */
+      }
+      try {
         const last = Number(sessionStorage.getItem("harfaa-sw-reload") || "0");
         if (Date.now() - last < 15000) return;
         sessionStorage.setItem("harfaa-sw-reload", String(Date.now()));

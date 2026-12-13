@@ -368,6 +368,15 @@ html[data-theme="dark"] textarea.bg-white::placeholder {
   z-index: 30;
   bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
 }
+.radio-live {
+  position: fixed;
+  inset-inline: 0;
+  z-index: 35;
+  bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+}
+.radio-live-floor {
+  bottom: env(safe-area-inset-bottom, 0px);
+}
 html.ios .dock {
   bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px) + var(--kb, 0px));
 }
@@ -452,6 +461,15 @@ input::-webkit-search-results-decoration {
   .pb-dock {
     padding-bottom: calc(11rem + env(safe-area-inset-bottom, 0px));
   }
+  html[data-radio="on"] .dock {
+    bottom: calc(7.35rem + env(safe-area-inset-bottom, 0px));
+  }
+  html[data-radio="on"] .pb-nav {
+    padding-bottom: calc(9.5rem + env(safe-area-inset-bottom, 0px));
+  }
+  html[data-radio="on"] .pb-dock {
+    padding-bottom: calc(14.25rem + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 .phone-nav a,
@@ -476,6 +494,13 @@ input::-webkit-search-results-decoration {
   .dock {
     bottom: 0;
   }
+  .radio-live {
+    bottom: 0;
+  }
+  html[data-radio="on"] .pb-nav,
+  html[data-radio="on"] .pb-dock {
+    padding-bottom: 5.4rem;
+  }
 }
 
 @page {
@@ -494,7 +519,8 @@ input::-webkit-search-results-decoration {
   header,
   nav,
   .no-print,
-  .dock {
+  .dock,
+  .radio-live {
     display: none !important;
   }
   .pb-nav,

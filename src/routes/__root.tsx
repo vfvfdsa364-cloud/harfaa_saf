@@ -4,6 +4,7 @@ import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { Preferences } from "@/components/preferences";
 import { OrderFxOverlay } from "@/components/order-fx-overlay";
+import { RadioLiveBar } from "@/components/radio-live-bar";
 import { HydrateStore } from "@/components/hydrate";
 import { ChunkGuard } from "@/components/chunk-guard";
 import { AppGuard } from "@/components/app-guard";
@@ -79,28 +80,31 @@ function AppBody() {
   }, []);
   const legal = path === "/privacy" || path === "/terms" || path === "/refund";
   const spared = legal || path === "/owner" || path.startsWith("/owner/") || path.startsWith("/pay/");
-  if ((APP_LOCKED || closed) && !spared) {
-    return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-[#f4efe4] px-6 text-center text-[#1c1712]">
-        <p className="text-sm font-bold text-[#146c36]">حرفة</p>
-        <h1 className="mt-3 text-3xl font-bold">التطبيق مغلق</h1>
-        <p className="mt-3 text-sm leading-7">
-          أُغلق تطبيق حرفة بأمر صاحبه. نسخة الزبون ونسخة الكابتن متوقفتان، ولا يُستقبل طلب جديد حتى يُعاد التشغيل.
-        </p>
-      </main>
-    );
-  }
+  const locked = (APP_LOCKED || closed) && !spared;
   return (
     <>
-      <OwnerFeeAlarm />
-      <HydrateStore />
-      <Preferences />
-      <OrderFxOverlay />
-      <AuthProvider>
-        <AppGuard>
-          <Outlet />
-        </AppGuard>
-      </AuthProvider>
+      <RadioLiveBar />
+      {locked ? (
+        <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-[#f4efe4] px-6 text-center text-[#1c1712]">
+          <p className="text-sm font-bold text-[#146c36]">حرفة</p>
+          <h1 className="mt-3 text-3xl font-bold">التطبيق مغلق</h1>
+          <p className="mt-3 text-sm leading-7">
+            أُغلق تطبيق حرفة بأمر صاحبه. نسخة الزبون ونسخة الكابتن متوقفتان، ولا يُستقبل طلب جديد حتى يُعاد التشغيل.
+          </p>
+        </main>
+      ) : (
+        <>
+          <OwnerFeeAlarm />
+          <HydrateStore />
+          <Preferences />
+          <OrderFxOverlay />
+          <AuthProvider>
+            <AppGuard>
+              <Outlet />
+            </AppGuard>
+          </AuthProvider>
+        </>
+      )}
     </>
   );
 }

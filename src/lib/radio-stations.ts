@@ -1,4 +1,4 @@
-/** محطات بث حقيقي (audio/mpeg) وليس روابط زينو الميتة. المتصفح يشغّلها مباشرة. */
+/** محطات بث حقيقي (audio/mpeg) وليست روابط زينو الميتة. المتصفح يشغّلها مباشرة. */
 export const RADIO_STATIONS = [
   {
     id: "dijlah",
@@ -34,6 +34,48 @@ export const RADIO_STATIONS = [
     freq: "عربي",
     city: "البث العربي",
     url: "https://montecarlodoualiya128k.ice.infomaniak.ch/mc-doualiya.mp3",
+  },
+  {
+    id: "tarateel",
+    name: "ترتيل القرآن الكريم",
+    freq: "قرآن",
+    city: "قرآن كريم",
+    url: "https://backup.qurango.net/radio/tarateel",
+  },
+  {
+    id: "ayyub",
+    name: "القارئ محمد أيوب",
+    freq: "قرآن",
+    city: "قرآن كريم",
+    url: "https://backup.qurango.net/radio/mohammed_ayyub",
+  },
+  {
+    id: "seraj",
+    name: "إذاعة السراج",
+    freq: "إسلامي",
+    city: "العراق",
+    url: "https://eu4.fastcast4u.com/proxy/aabdul00?mp=/1",
+  },
+  {
+    id: "mustaqbal",
+    name: "إف إم المستقبل",
+    freq: "مباشر",
+    city: "العراق",
+    url: "https://edge.mixlr.com/channel/vnvcj",
+  },
+  {
+    id: "ashur",
+    name: "راديو أشور",
+    freq: "مباشر",
+    city: "العراق",
+    url: "https://eu7.fastcast4u.com/proxy/radioashur?mp=/1",
+  },
+  {
+    id: "mradio",
+    name: "إم راديو",
+    freq: "105.5",
+    city: "العراق",
+    url: "https://usa13.fastcast4u.com/proxy/mradio02?mp=/1",
   },
 ] as const;
 
