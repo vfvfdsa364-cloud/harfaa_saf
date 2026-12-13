@@ -565,6 +565,14 @@ function SettingsPage() {
       </div>
       {about}
       <div className="mt-6 grid gap-2 pb-4">
+        <Link
+          to="/privacy"
+          hash="delete-account"
+          className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white text-sm font-bold text-[#9f1d1d] ring-1 ring-[#9f1d1d]/40"
+        >
+          <Trash2 className="size-4" />
+          حذف الحساب
+        </Link>
         <button
           type="button"
           onClick={() => {

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LegalPage } from "@/components/legal-page";
 import { resumeAccess } from "@/lib/access";
 import { eraseAccount, requestDeleteCode } from "@/lib/account";
@@ -33,6 +33,12 @@ function PrivacyPage() {
   const accountPhone = (role === "captain" ? captain?.phone : phone) || phone;
   const accountName = ((role === "captain" ? captain?.name : customerName) || customerName).trim();
   const registered = isIraqiPhone(accountPhone);
+
+  useEffect(() => {
+    if (window.location.hash !== "#delete-account") return;
+    setOpen(true);
+    document.getElementById("delete-account")?.scrollIntoView({ block: "start" });
+  }, []);
 
   async function resolveKey(clean: string) {
     return role === "captain" ? captainDeviceKey(clean).catch(() => deviceKey("captain")) : deviceKey("customer");
@@ -185,7 +191,7 @@ function PrivacyPage() {
         <p>القانون العراقي أولاً، ثم القوانين العربية المنطبقة، ثم القواعد الدولية مثل حماية البيانات الأوروبية حيث تنطبق ومن غير أن تُسقط القانون العراقي. يمكنك حذف الحساب من هذه الصفحة ومن الهاتف نفسه. يُحذف الملف والطلبات والرسائل والصور والأوراق واشتراك الإشعار المرتبط بالرقم. قد يبقى حظر إساءة برقم الهاتف فقط. راسل security@harfaa.com. هذه الصفحة هي سياسة الخصوصية العلنية: https://harfaa.com/privacy</p>
       </div>
 
-      <h2 className="pt-2 text-lg font-bold">حذف الحساب</h2>
+      <h2 id="delete-account" className="scroll-mt-24 pt-2 text-lg font-bold">حذف الحساب</h2>
       <p>اكتب رقم الحساب من نفس الهاتف الذي تستخدمه. يُحذف الملف المحلي وسجلات الخادم المرتبطة بهذا الرقم.</p>
       <button type="button" onClick={() => { setOpen(true); setNote("عليك فتح القفل"); }} className="mx-auto flex size-16 items-center justify-center rounded-full bg-[#146c36] text-white" aria-label="القفل">
         <svg viewBox="0 0 24 24" className="size-8" aria-hidden>
