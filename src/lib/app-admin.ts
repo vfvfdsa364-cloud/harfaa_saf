@@ -7,10 +7,11 @@ export const TRIAL_UNTIL_NOTE = "كل مطالبة عن العمل تُوجَّ�
 export const TRIAL_FREE = false;
 declare const __HARFAA_BUILD_ID__: string | undefined;
 
-export const APP_VERSION = "1.4.74";
+export const APP_VERSION = "1.4.75";
 export const APP_BUILD_ID = typeof __HARFAA_BUILD_ID__ === "string" && __HARFAA_BUILD_ID__ ? __HARFAA_BUILD_ID__ : APP_VERSION;
 
 export const APP_RELEASES = [
+  { version: "1.4.75", note: "تسجيل عن أهمية الصلاة في حياة المراهق، توجيه من حرفة وليس تلاوة." },
   { version: "1.4.74", note: "تسجيل للأطفال والمراهقين: ترك الهاتف، والدراسة، والصلاة، واحترام الوالدين والمعلم." },
   { version: "1.4.73", note: "رُفعت تسجيلات حرفة للمكتبة: التعليم، طريقة الطلب، الترشيد، والخبر. بلا أغاني ولا نصيحة طبية." },
   { version: "1.4.72", note: "مكتبة حرفة الصوتية تبث أذكار الصباح من مصدر عام موثّق، وبقية القنوات تنتظر تسجيلك." },
