@@ -231,6 +231,7 @@ function ensureAudio() {
 }
 
 export function startRadio(stationId = snap.stationId) {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("harfaa-studio-play"));
   const station = radioStation(stationId);
   const el = ensureAudio();
   userStop = false;

@@ -19,6 +19,7 @@ import { Route as RequestsRouteImport } from './routes/requests'
 import { Route as ReviewRouteImport } from './routes/review'
 import { Route as SavedRouteImport } from './routes/saved'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as RadioRouteImport } from './routes/radio'
 import { Route as SubRouteImport } from './routes/sub'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ProfileRouteImport } from './routes/profile'
@@ -87,6 +88,11 @@ const SavedRoute = SavedRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RadioRoute = RadioRouteImport.update({
+  id: '/radio',
+  path: '/radio',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SubRoute = SubRouteImport.update({
@@ -196,6 +202,7 @@ export interface FileRoutesByFullPath {
   '/review': typeof ReviewRoute
   '/saved': typeof SavedRoute
   '/settings': typeof SettingsRoute
+  '/radio': typeof RadioRoute
   '/sub': typeof SubRoute
   '/terms': typeof TermsRoute
   '/profile': typeof ProfileRoute
@@ -226,6 +233,7 @@ export interface FileRoutesByTo {
   '/review': typeof ReviewRoute
   '/saved': typeof SavedRoute
   '/settings': typeof SettingsRoute
+  '/radio': typeof RadioRoute
   '/sub': typeof SubRoute
   '/terms': typeof TermsRoute
   '/profile': typeof ProfileRoute
@@ -258,6 +266,7 @@ export interface FileRoutesById {
   '/review': typeof ReviewRoute
   '/saved': typeof SavedRoute
   '/settings': typeof SettingsRoute
+  '/radio': typeof RadioRoute
   '/sub': typeof SubRoute
   '/terms': typeof TermsRoute
   '/profile': typeof ProfileRoute
@@ -291,6 +300,7 @@ export interface FileRouteTypes {
     | '/review'
     | '/saved'
     | '/settings'
+    | '/radio'
     | '/sub'
     | '/terms'
     | '/profile'
@@ -321,6 +331,7 @@ export interface FileRouteTypes {
     | '/review'
     | '/saved'
     | '/settings'
+    | '/radio'
     | '/sub'
     | '/terms'
     | '/profile'
@@ -352,6 +363,7 @@ export interface FileRouteTypes {
     | '/review'
     | '/saved'
     | '/settings'
+    | '/radio'
     | '/sub'
     | '/terms'
     | '/profile'
@@ -384,6 +396,7 @@ export interface RootRouteChildren {
   ReviewRoute: typeof ReviewRoute
   SavedRoute: typeof SavedRoute
   SettingsRoute: typeof SettingsRoute
+  RadioRoute: typeof RadioRoute
   SubRoute: typeof SubRoute
   TermsRoute: typeof TermsRoute
   ProfileRoute: typeof ProfileRoute
@@ -471,6 +484,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/radio': {
+      id: '/radio'
+      path: '/radio'
+      fullPath: '/radio'
+      preLoaderRoute: typeof RadioRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sub': {
@@ -637,6 +657,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReviewRoute: ReviewRoute,
   SavedRoute: SavedRoute,
   SettingsRoute: SettingsRoute,
+  RadioRoute: RadioRoute,
   SubRoute: SubRoute,
   TermsRoute: TermsRoute,
   ProfileRoute: ProfileRoute,

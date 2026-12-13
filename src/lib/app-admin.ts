@@ -7,10 +7,11 @@ export const TRIAL_UNTIL_NOTE = "كل مطالبة عن العمل تُوجَّ�
 export const TRIAL_FREE = false;
 declare const __HARFAA_BUILD_ID__: string | undefined;
 
-export const APP_VERSION = "1.4.59";
+export const APP_VERSION = "1.4.60";
 export const APP_BUILD_ID = typeof __HARFAA_BUILD_ID__ === "string" && __HARFAA_BUILD_ID__ ? __HARFAA_BUILD_ID__ : APP_VERSION;
 
 export const APP_RELEASES = [
+  { version: "1.4.60", note: "إذاعة حرفة صارت ظاهرة بجانب الراديو الفضائي في الإعدادات، والصوت لا يبدأ إلا بالتشغيل." },
   { version: "1.4.59", note: "رنة الطلب صارت أعلى وتستمر ثلاثين ثانية حتى ينتبه الكابتن، وشريط نهاية التنبيه اختفى." },
   { version: "1.4.58", note: "راديو حرفة يبقى شغّالاً أثناء التصفح وخارج التطبيق، ولا ينقطع إلا بالإطفاء. أُضيفت إذاعات قرآن وأغانٍ." },
   { version: "1.4.57", note: "القوائم الطويلة صارت منسدلة، وألوانها أهدأ في الرئيسية ولوحة التحكم." },
