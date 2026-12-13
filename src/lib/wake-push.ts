@@ -109,6 +109,17 @@ export function requestNativeJumpPermission(kind: "notifications" | "fullScreen"
   return false;
 }
 
+/** يفتح صفحة أندرويد: الظهور فوق التطبيقات الأخرى. المتصفح لا يملك هذا الإذن. */
+export function openOverlayPermission() {
+  if (requestNativeJumpPermission("overlay")) return "native" as const;
+  const android = typeof navigator !== "undefined" && /android/i.test(navigator.userAgent);
+  if (android && typeof location !== "undefined") {
+    location.href = "intent:#Intent;action=android.settings.action.MANAGE_OVERLAY_PERMISSION;scheme=package;data=package:com.harfaa.app;end";
+    return "intent" as const;
+  }
+  return "unsupported" as const;
+}
+
 export async function syncNativePushToken(who: { phone: string; tradeId?: string; cityId?: string; role?: "captain" | "customer" }) {
   if (typeof window === "undefined" || !who.phone) return false;
   const ab = androidBridge();

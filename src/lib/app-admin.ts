@@ -7,10 +7,11 @@ export const TRIAL_UNTIL_NOTE = "كل مطالبة عن العمل تُوجَّ�
 export const TRIAL_FREE = false;
 declare const __HARFAA_BUILD_ID__: string | undefined;
 
-export const APP_VERSION = "1.4.62";
+export const APP_VERSION = "1.4.63";
 export const APP_BUILD_ID = typeof __HARFAA_BUILD_ID__ === "string" && __HARFAA_BUILD_ID__ ? __HARFAA_BUILD_ID__ : APP_VERSION;
 
 export const APP_RELEASES = [
+  { version: "1.4.63", note: "زر تفعيل الظهور فوق التطبيقات يفتح إعداد أندرويد الخاص بحرفة." },
   { version: "1.4.62", note: "ما دام رادار الكابتن يعمل تبقى رنة الطلب حيّة حتى مع قفل الشاشة، ويظهر تنبيه يعلو التطبيقات." },
   { version: "1.4.61", note: "إذاعة حرفة صارت بجانب الراديو الفضائي على أيقونة الراديو نفسها." },
   { version: "1.4.60", note: "إذاعة حرفة صارت ظاهرة بجانب الراديو الفضائي في الإعدادات، والصوت لا يبدأ إلا بالتشغيل." },

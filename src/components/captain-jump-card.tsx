@@ -9,6 +9,7 @@ import {
   enableCaptainPush,
   readNativeJumpStatus,
   requestNativeJumpPermission,
+  openOverlayPermission,
   syncNativePushToken,
   triggerJumpTest,
   type NativeJumpStatus,
@@ -32,6 +33,16 @@ export function CaptainJumpCard({ captain, defaultOpen }: { captain: CaptainProf
         role: "captain",
       }).catch(() => false);
       setStatus(readNativeJumpStatus());
+    }
+    if (next.runtime === "android-app" && !next.overlay) {
+      try {
+        if (!sessionStorage.getItem("harfaa-overlay-asked")) {
+          sessionStorage.setItem("harfaa-overlay-asked", "1");
+          openOverlayPermission();
+        }
+      } catch {
+        /* الجلسة اختيارية */
+      }
     }
   }, [captain.cityId, captain.phone, captain.tradeId]);
 
@@ -162,7 +173,10 @@ export function CaptainJumpCard({ captain, defaultOpen }: { captain: CaptainProf
               label="الظهور فوق التطبيقات الأخرى (القفز)"
               ok={status.overlay}
               actionLabel="تفعيل القفز"
-              onAction={() => requestNativeJumpPermission("overlay")}
+              onAction={() => {
+                const opened = openOverlayPermission();
+                setNote(opened === "unsupported" ? "هذا الإذن موجود في تطبيق حرفة على أندرويد فقط، وليس داخل المتصفح." : "افتح المفتاح بجانب حرفة ثم ارجع.");
+              }}
             />
             <JumpRow
               label="استثناء توفير البطارية بالخلفية"
@@ -198,6 +212,15 @@ export function CaptainJumpCard({ captain, defaultOpen }: { captain: CaptainProf
 
         {status.runtime === "web" && (
           <div className="space-y-2">
+            <JumpRow
+              label="الظهور فوق التطبيقات الأخرى"
+              ok={false}
+              actionLabel="تفعيل الإذن"
+              onAction={() => {
+                const opened = openOverlayPermission();
+                setNote(opened === "unsupported" ? "هذا الإذن موجود في تطبيق حرفة على أندرويد فقط." : "فعّل المفتاح لتطبيق حرفة، ثم ارجع.");
+              }}
+            />
             <JumpRow
               label="إشعارات الشاشة المقفلة (Web Push)"
               ok={status.notifications}
