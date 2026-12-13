@@ -121,7 +121,23 @@ export function CaptainJumpCard({ captain, defaultOpen }: { captain: CaptainProf
   }
 
   return (
-    <details
+    <div className="mt-3 grid gap-2">
+      <button
+        type="button"
+        onClick={() => {
+          const opened = openOverlayPermission();
+          setNote(opened === "unsupported" ? "هذا المفتاح موجود في هاتف أندرويد فقط، داخل تطبيق حرفة المثبّت." : "المفتاح في شاشة الهاتف التي فُتحت الآن: فعّله بجانب اسم حرفة.");
+        }}
+        className="flex w-full items-center justify-between gap-3 rounded-2xl bg-[#f0c014] px-4 py-3 text-right text-[#10233d]"
+      >
+        <span className="min-w-0">
+          <span className="block text-sm font-extrabold">مفتاح الظهور فوق التطبيقات</span>
+          <span className="mt-0.5 block text-[11px] font-bold leading-5">اضغط هنا. المفتاح ليس داخل الصفحة، بل في إعدادات الهاتف بجانب اسم حرفة.</span>
+        </span>
+        <span className="shrink-0 rounded-xl bg-[#10233d] px-3 py-2 text-xs font-extrabold text-white">فتح المفتاح</span>
+      </button>
+      {note ? <p className="rounded-xl bg-[#10233d] px-3 py-2 text-xs font-bold text-[#f0c014]">{note}</p> : null}
+      <details
       open={defaultOpen ?? !fullyReady}
       className="group mt-3 overflow-hidden rounded-2xl bg-[#10233d] text-white shadow-sm ring-1 ring-[#f0c014]/35"
     >
@@ -258,7 +274,8 @@ export function CaptainJumpCard({ captain, defaultOpen }: { captain: CaptainProf
 
         {note && <p className="rounded-xl bg-black/25 px-3 py-2 text-[11px] font-semibold text-[#f0c014]">{note}</p>}
       </div>
-    </details>
+      </details>
+    </div>
   );
 }
 
