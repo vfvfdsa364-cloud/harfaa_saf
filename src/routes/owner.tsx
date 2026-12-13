@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChartColumn, Cloud, CreditCard, Database, Globe, Lock, Mail, MapPin, Scale, Server, Shield, ShieldCheck, UserCheck, UserRound, Wrench } from "lucide-react";
+import { ChartColumn, Cloud, CreditCard, Database, Globe, Lock, Mail, MapPin, Radio, Scale, Server, Shield, ShieldCheck, UserCheck, UserRound, Wrench } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { approveCaptainFile, banUser, changeOwnerPin, dropCaptainFile, factoryBackup, factoryReset, factoryWipe, liftBan, memberFile, openDossier, openDossiers, ownerBrief, ownerLogin, ownerLogout, ownerMail, postMail, pruneStorageNow, rejectCaptainFile, sendNotice, setAppPower, setBrandMark, trashMember } from "@/lib/control";
 import { listCardOrders, listReceipts, mintVouchers, revealCard } from "@/lib/wallet";
@@ -23,6 +23,7 @@ import { OwnerSecurityFortress } from "@/components/owner-security-fortress";
 import { OwnerResidentVerifications } from "@/components/owner-resident-verifications";
 import { OwnerOfficialIdQueue } from "@/components/owner-official-id-queue";
 import { OwnerDisputesGuard } from "@/components/owner-disputes-guard";
+import { OwnerRadioDesk } from "@/components/owner-radio-desk";
 import { ownerLockAccount } from "@/lib/access";
 import { ownerIntrusions } from "@/lib/intrusion";
 
@@ -90,6 +91,7 @@ const NAV = [
   ["disputes", "النزاعات", Scale],
   ["mail", "الرسائل", Mail],
   ["pay", "الدفع", CreditCard],
+  ["radio", "الإذاعة", Radio],
   ["bans", "الحظر", Shield],
   ["trash", "السلة", Database],
   ["shield", "درع حرفة", ShieldCheck],
@@ -710,6 +712,7 @@ function OwnerPage() {
         </div>
       )}
       {tab === "residents" && <OwnerResidentVerifications onChanged={() => void load(true)} />}
+      {tab === "radio" && <OwnerRadioDesk />}
       {tab === "pay" && (
         <div className="grid gap-3">
           <OwnerZainCashTreasury />

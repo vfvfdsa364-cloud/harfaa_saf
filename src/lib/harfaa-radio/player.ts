@@ -204,7 +204,7 @@ export function selectDesk(channelId: string): Promise<void> {
     playing: false,
     paused: false,
     reconnecting: false,
-    error: pending ? "هذه القناة بانتظار تسجيل معتمد، ولن يُبث صوت غير مراجَع." : "",
+    error: pending ? "القناة معتمدة، ولا يوجد لها تسجيل صوتي بعد." : "",
   });
   return Promise.resolve();
 }

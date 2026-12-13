@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/cn";
 import { HARFAA_CHANNELS, isPlayableChannel } from "@/lib/harfaa-radio/channels";
 import { HARFAA_RADIO_ENABLED } from "@/lib/harfaa-radio/flag";
+import { getRadioPolicy, subscribeRadioPolicy } from "@/lib/harfaa-radio/policy";
 import { deskChannel, getDesk, pauseDesk, selectDesk, setDeskVolume, startDesk, stopDesk, subscribeDesk } from "@/lib/harfaa-radio/player";
 import { RADIO_STATIONS } from "@/lib/radio-stations";
 import { getRadio, radioAnalyser, radioStation, selectRadio, setRadioMix, stopRadio, subscribeRadio, toggleRadio } from "@/lib/radio-player";
@@ -10,9 +11,22 @@ import { getRadio, radioAnalyser, radioStation, selectRadio, setRadioMix, stopRa
 export function HarfaaRadioStudio() {
   const radio = useSyncExternalStore(subscribeRadio, getRadio, getRadio);
   const desk = useSyncExternalStore(subscribeDesk, getDesk, getDesk);
+  const policy = useSyncExternalStore(subscribeRadioPolicy, getRadioPolicy, getRadioPolicy);
   const [band, setBand] = useState<"satellite" | "harfaa">("satellite");
+  const channels = HARFAA_CHANNELS.filter((item) => policy.approved.includes(item.id));
   const activeStation = radioStation(radio.stationId);
-  const channel = deskChannel();
+  const channel = channels.find((item) => item.id === desk.channelId) ?? channels[0] ?? deskChannel();
+
+  useEffect(() => {
+    if (!policy.live && band === "satellite") {
+      stopRadio();
+      if (policy.harfaa) setBand("harfaa");
+    }
+    if (!policy.harfaa && band === "harfaa") {
+      stopDesk();
+      if (policy.live) setBand("satellite");
+    }
+  }, [policy.live, policy.harfaa, band]);
   const [bluetoothConnected, setBluetoothConnected] = useState(false);
   const [btDeviceName, setBtDeviceName] = useState("");
   const [scanningBt, setScanningBt] = useState(false);
@@ -103,8 +117,9 @@ export function HarfaaRadioStudio() {
           </div>
           <div>
             <h2 className="text-base font-extrabold text-[#10233d]">استوديو راديو ومضخم صوت عراقي</h2>
-            {HARFAA_RADIO_ENABLED ? (
+            {HARFAA_RADIO_ENABLED && (policy.live || policy.harfaa) ? (
               <div className="mt-1 grid grid-cols-2 gap-1">
+                {policy.live ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -115,6 +130,8 @@ export function HarfaaRadioStudio() {
                 >
                   راديو فضائي
                 </button>
+                ) : null}
+                {policy.harfaa ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -125,9 +142,10 @@ export function HarfaaRadioStudio() {
                 >
                   إذاعة حرفة
                 </button>
+                ) : null}
               </div>
             ) : (
-              <p className="text-xs text-stone">يبقى البث شغّالاً وأنت تتصفح حرفة أو الهاتف أو اللابتوب، ولا ينقطع إلا بالإطفاء.</p>
+              <p className="text-xs text-stone">{policy.live || policy.harfaa ? "يبقى البث شغّالاً وأنت تتصفح حرفة أو الهاتف أو اللابتوب، ولا ينقطع إلا بالإطفاء." : "المالك أوقف الإذاعة من لوحة التحكم."}</p>
             )}
           </div>
         </div>
@@ -203,9 +221,9 @@ export function HarfaaRadioStudio() {
               onChange={(event) => void selectDesk(event.target.value)}
               className="mt-1 h-12 w-full rounded-2xl bg-white px-3 text-sm font-bold text-[#10233d] ring-1 ring-[#10233d]/10"
             >
-              {HARFAA_CHANNELS.map((item) => (
+              {channels.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.name}{isPlayableChannel(item) ? "" : " · بانتظار الاعتماد"}
+                  {item.name}
                 </option>
               ))}
             </select>
