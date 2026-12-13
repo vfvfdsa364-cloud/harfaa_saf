@@ -1,12 +1,12 @@
-import { Radio, Volume2, Bluetooth, Disc, Play, Square, Sliders, Car, Zap } from "lucide-react";
+import { Radio, Volume2, Bluetooth, Disc, Play, Square, Sliders, Zap } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/cn";
 import { HARFAA_CHANNELS, isPlayableChannel } from "@/lib/harfaa-radio/channels";
 import { HARFAA_RADIO_ENABLED } from "@/lib/harfaa-radio/flag";
 import { getRadioPolicy, subscribeRadioPolicy } from "@/lib/harfaa-radio/policy";
-import { deskChannel, getDesk, pauseDesk, selectDesk, setDeskVolume, startDesk, stopDesk, subscribeDesk } from "@/lib/harfaa-radio/player";
+import { deskChannel, getDesk, pauseDesk, selectDesk, setDeskOutput, setDeskVolume, startDesk, stopDesk, subscribeDesk } from "@/lib/harfaa-radio/player";
 import { RADIO_STATIONS } from "@/lib/radio-stations";
-import { getRadio, radioAnalyser, radioStation, selectRadio, setRadioMix, stopRadio, subscribeRadio, toggleRadio } from "@/lib/radio-player";
+import { getRadio, radioAnalyser, radioStation, selectRadio, setRadioMix, setRadioOutput, stopRadio, subscribeRadio, toggleRadio } from "@/lib/radio-player";
 
 export function HarfaaRadioStudio() {
   const radio = useSyncExternalStore(subscribeRadio, getRadio, getRadio);
@@ -30,6 +30,7 @@ export function HarfaaRadioStudio() {
   const [bluetoothConnected, setBluetoothConnected] = useState(false);
   const [btDeviceName, setBtDeviceName] = useState("");
   const [scanningBt, setScanningBt] = useState(false);
+  const [btNote, setBtNote] = useState("");
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animFrameRef = useRef<number | null>(null);
@@ -83,26 +84,63 @@ export function HarfaaRadioStudio() {
   }, [radio.playing]);
 
   async function handleBluetoothPair() {
+    if (bluetoothConnected) {
+      setBluetoothConnected(false);
+      setBtDeviceName("");
+      setBtNote("");
+      return;
+    }
     setScanningBt(true);
+    setBtNote("");
     try {
-      const bluetooth = (navigator as Navigator & {
-        bluetooth?: { requestDevice?: (opts: { acceptAllDevices: boolean; optionalServices: string[] }) => Promise<{ name?: string }> };
-      }).bluetooth;
-      if (bluetooth?.requestDevice) {
-        const device = await bluetooth.requestDevice({
-          acceptAllDevices: true,
-          optionalServices: ["audio_source", "generic_access"],
-        });
-        setBtDeviceName(device?.name || "مسجل السيارة Bluetooth");
+      const media = navigator.mediaDevices as MediaDevices & {
+        selectAudioOutput?: () => Promise<MediaDeviceInfo>;
+      };
+      if (typeof media?.selectAudioOutput === "function") {
+        const picked = await media.selectAudioOutput();
+        const [live, deskOut] = await Promise.all([
+          setRadioOutput(picked.deviceId),
+          setDeskOutput(picked.deviceId),
+        ]);
+        setBtDeviceName(picked.label || "جهاز صوت");
         setBluetoothConnected(true);
-      } else {
-        await new Promise((r) => setTimeout(r, 1000));
-        setBtDeviceName("Car Audio BT-99 (متصل بالسيارة)");
-        setBluetoothConnected(true);
+        setBtNote(live || deskOut
+          ? "الصوت يخرج من هذا الجهاز: سيارة، سماعة، أو أي مخرج يختاره الهاتف."
+          : "اختير الجهاز. اربطه من بلوتوث الهاتف إن لم ينتقل الصوت.");
+        return;
       }
-    } catch {
-      setBtDeviceName("مسجل السيارة (متصل لاسلكياً)");
+      const bluetooth = (navigator as Navigator & {
+        bluetooth?: {
+          requestDevice: (opts: { acceptAllDevices: boolean; optionalServices?: string[] }) => Promise<{
+            name?: string;
+            gatt?: { connect: () => Promise<{ connected: boolean }> };
+            addEventListener: (type: "gattserverdisconnected", listener: () => void, opts?: { once?: boolean }) => void;
+          }>;
+        };
+      }).bluetooth;
+      if (!bluetooth?.requestDevice) {
+        setBtNote("هذا المتصفح لا يفتح البلوتوث. اربط الجهاز من إعدادات الهاتف ثم أعد المحاولة من كروم.");
+        return;
+      }
+      const device = await bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: ["battery_service", "device_information", "generic_access"],
+      });
+      if (!device.gatt) throw new Error("no-gatt");
+      await device.gatt.connect();
+      device.addEventListener("gattserverdisconnected", () => {
+        setBluetoothConnected(false);
+        setBtDeviceName("");
+        setBtNote("انقطع الجهاز.");
+      }, { once: true });
+      setBtDeviceName(device.name || "جهاز بلوتوث");
       setBluetoothConnected(true);
+      setBtNote("تم الربط بأي جهاز اخترته، وليس بالسيارة وحدها.");
+    } catch (error) {
+      const name = error instanceof DOMException ? error.name : "";
+      if (name === "NotFoundError" || name === "AbortError") return;
+      setBluetoothConnected(false);
+      setBtNote("لم يتم الاتصال. اختر أي جهاز من القائمة، أو اربطه أولاً من بلوتوث الهاتف.");
     } finally {
       setScanningBt(false);
     }
@@ -158,16 +196,17 @@ export function HarfaaRadioStudio() {
           )}
         >
           <Bluetooth className={cn("size-4", bluetoothConnected && "animate-pulse")} />
-          <span>{scanningBt ? "جاري البحث..." : bluetoothConnected ? btDeviceName : "ربط بلوتوث السيارة"}</span>
+          <span>{scanningBt ? "جاري البحث..." : bluetoothConnected ? btDeviceName : "ربط أي جهاز"}</span>
         </button>
       </div>
 
       {bluetoothConnected && (
         <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#e8f7ee] px-3.5 py-2.5 text-xs font-bold text-[#146c36] ring-1 ring-[#146c36]/30">
-          <Car className="size-4 shrink-0" />
-          <span>تم الاتصال بنجاح بـ <span className="underline">{btDeviceName}</span> (مضخم الستريو مفعل لجمالية الصوت في السيارة).</span>
+          <Bluetooth className="size-4 shrink-0" />
+          <span>{btNote || `متصل بـ ${btDeviceName}`}</span>
         </div>
       )}
+      {!bluetoothConnected && btNote ? <p className="mt-3 text-xs font-bold text-[#9f1d1d]">{btNote}</p> : null}
 
       <div className="mt-4 overflow-hidden rounded-2xl bg-gradient-to-br from-[#10233d] to-[#1a385c] p-4 text-white shadow-md">
         <div className="flex items-center justify-between">

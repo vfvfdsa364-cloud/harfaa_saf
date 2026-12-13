@@ -98,6 +98,20 @@ function clearRetry() {
   retryTimer = 0;
 }
 
+let deskSink = "";
+
+export async function setDeskOutput(deviceId: string) {
+  deskSink = deviceId;
+  const el = audio;
+  if (!el || !("setSinkId" in el)) return false;
+  try {
+    await el.setSinkId(deviceId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function ensureAudio() {
   if (audio) return audio;
   const el = document.createElement("audio");
@@ -106,6 +120,7 @@ function ensureAudio() {
   el.hidden = true;
   (document.body ?? document.documentElement).appendChild(el);
   el.volume = snap.volume / 100;
+  if (deskSink) void setDeskOutput(deskSink);
   el.addEventListener("playing", () => {
     retries = 0;
     setSnap({ playing: true, paused: false, error: "", reconnecting: false });

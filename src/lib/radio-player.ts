@@ -126,6 +126,26 @@ function syncMediaSession() {
   }
 }
 
+let sinkId = "";
+
+export async function setRadioOutput(deviceId: string) {
+  sinkId = deviceId;
+  const target = ctx as (AudioContext & { setSinkId?: (id: string) => Promise<void> }) | null;
+  try {
+    if (target?.setSinkId) {
+      await target.setSinkId(deviceId);
+      return true;
+    }
+    if (audio && "setSinkId" in audio) {
+      await audio.setSinkId(deviceId);
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 function applyDsp() {
   if (audio) audio.volume = Math.min(1, snap.volume / 100);
   if (!ctx) return;
@@ -162,6 +182,7 @@ function wireGraph() {
       bass.connect(out);
     }
     out.connect(ctx.destination);
+    if (sinkId) void setRadioOutput(sinkId);
     ctx.addEventListener("statechange", () => {
       if (ctx?.state === "suspended" && snap.playing && !userStop) void ctx.resume();
     });
