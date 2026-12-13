@@ -7,11 +7,11 @@ export const TRIAL_UNTIL_NOTE = "كل مطالبة عن العمل تُوجَّ�
 export const TRIAL_FREE = false;
 declare const __HARFAA_BUILD_ID__: string | undefined;
 
-export const APP_VERSION = "1.4.89";
+export const APP_VERSION = "1.4.90";
 export const APP_BUILD_ID = typeof __HARFAA_BUILD_ID__ === "string" && __HARFAA_BUILD_ID__ ? __HARFAA_BUILD_ID__ : APP_VERSION;
 
 export const APP_RELEASES = [
-  { version: "1.4.89", note: "طلب الحذف لأي حساب سجّل رقماً عراقياً، زبون أو كابتن، والحذف للحساب كله." },
+  { version: "1.4.90", note: "لوحة المالك صارت تقرأ طلبات حذف الحساب." },
   { version: "1.4.85", note: "حذف الحساب صار خطوتين من الإعدادات: الزر ثم نعم." },
   { version: "1.4.84", note: "حذف الحساب يتم من نفس الهاتف إذا كانت الرسائل النصية غير مفعّلة." },
   { version: "1.4.83", note: "زر حذف الحساب صار في آخر الإعدادات، فوق زر الخروج." },

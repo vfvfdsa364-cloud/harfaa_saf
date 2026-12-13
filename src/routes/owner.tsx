@@ -1252,7 +1252,14 @@ function DeleteQueue() {
       setBusy(0);
     }
   }
-  if (!rows.length && !note) return null;
+  if (!rows.length && !note) {
+    return (
+      <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
+        <h2 className="text-sm font-bold">طلبات حذف الحساب</h2>
+        <p className="mt-1 text-xs leading-6 text-stone">لا توجد طلبات حذف معلّقة.</p>
+      </section>
+    );
+  }
   return (
     <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
       <h2 className="text-sm font-bold">طلبات حذف الحساب</h2>

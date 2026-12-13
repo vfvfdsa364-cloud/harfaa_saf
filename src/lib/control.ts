@@ -1008,6 +1008,17 @@ export const trashMember = createServerFn({ method: "POST" })
 export const listDeleteRequests = createServerFn({ method: "GET" })
   .handler(async () => {
     const sql = await openOwner("listDeleteRequests");
+    await sql`
+      create table if not exists privacy_requests (
+        id bigserial primary key,
+        phone text not null,
+        kind text not null,
+        note text not null default '',
+        created_at bigint not null,
+        status text not null default '',
+        who text not null default ''
+      )
+    `;
     await sql`alter table privacy_requests add column if not exists status text not null default ''`;
     await sql`alter table privacy_requests add column if not exists who text not null default ''`;
     const rows = await sql<{ id: number; phone: string; note: string; created_at: number; name: string | null; who: string | null; role: string | null }>`
