@@ -83,10 +83,10 @@ test("shield middleware sets hardened security headers, CSP nonce, and strips fi
 
   const validPage = await shield(
     {
-      url: new URL("https://harfaa.com/owner"),
+      url: new URL("https://www.harfaa.com/owner"),
       req: {
         method: "GET",
-        headers: new Headers({ host: "harfaa.com", "x-forwarded-proto": "https" }),
+        headers: new Headers({ host: "www.harfaa.com", "x-forwarded-proto": "https" }),
       },
     },
     passNext,
@@ -233,7 +233,8 @@ test("settings and privacy UI enforce server sign-out, unified customer/captain 
 
   const privacySrc = readFileSync(new URL("../routes/privacy.tsx", import.meta.url), "utf8");
   assert.match(privacySrc, /role === "captain" \? captainDeviceKey\(clean\)\.catch\(\(\) => deviceKey\("captain"\)\) : deviceKey\("customer"\)/);
-  assert.match(privacySrc, /forgetEdition\(role === "captain" \? "captain" : "customer"\);/);
+  assert.match(privacySrc, /askAccountRemoval/);
+  assert.match(privacySrc, /سبب الحذف/);
 });
 
 test("direct exit and automatic entry update are wired across Android, PWA, and Web shell", () => {
