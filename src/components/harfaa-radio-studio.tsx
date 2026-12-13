@@ -159,15 +159,26 @@ export function HarfaaRadioStudio() {
     }
   }
 
+  const nowName = band === "harfaa" ? channel.name : activeStation.name;
+  const nowOn = band === "harfaa" ? desk.playing : radio.playing;
+
   return (
-    <div className="rounded-3xl bg-white p-5 ring-1 ring-line shadow-sm" dir="rtl">
+    <details className="group rounded-2xl bg-paper text-ink ring-1 ring-line" dir="rtl">
+      <summary className="flex h-10 cursor-pointer list-none items-center gap-2 px-3 [&::-webkit-details-marker]:hidden">
+        <Radio className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1 truncate text-sm font-bold">{nowName}</span>
+        <span className="text-[11px] text-stone">{nowOn ? "يبث" : "راديو"}</span>
+        <span className="text-xs text-stone transition group-open:rotate-180">▾</span>
+      </summary>
+      <div className="border-t border-line p-3">
+    <div className="rounded-2xl bg-white" dir="rtl">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <div className="flex size-11 items-center justify-center rounded-2xl bg-[#10233d] text-white shadow-sm">
             <Radio className="size-6 text-[#f0c014]" />
           </div>
           <div>
-            <h2 className="text-base font-extrabold text-[#10233d]">استوديو راديو ومضخم صوت عراقي</h2>
+            <h2 className="text-sm font-bold text-[#10233d]">الراديو</h2>
             {HARFAA_RADIO_ENABLED && (policy.live || policy.harfaa) ? (
               <div className="mt-1 grid grid-cols-2 gap-1">
                 {policy.live ? (
@@ -298,9 +309,7 @@ export function HarfaaRadioStudio() {
           <button type="button" onClick={() => { if (band === "harfaa") stopDesk(); else stopRadio(); }} className="h-10 rounded-xl bg-[#10233d] text-xs font-extrabold text-white">إيقاف</button>
           <button type="button" onClick={() => nudge(1)} className="h-10 rounded-xl bg-[#f3f6fa] text-xs font-extrabold text-[#10233d] ring-1 ring-line">تقديم</button>
         </div>
-        <p className="mt-2 text-[11px] leading-5 text-stone">
-          التنقل داخل حرفة، أو تصفح الهاتف واللابتوب، لا يطفئ البث. الإطفاء من هنا أو من الشريط أسفل الشاشة. إغلاق التطبيق من قائمة التطبيقات يوقفه لأن الجهاز يغلق الصفحة.
-        </p>
+        <p className="mt-2 text-[11px] leading-5 text-stone">يبقى البث شغّالاً حتى تطفئه من هنا.</p>
         {band === "harfaa" && desk.playing ? (
           <button type="button" onClick={() => stopDesk()} className="mt-2 h-10 rounded-xl bg-[#10233d] px-4 text-xs font-bold text-white">
             إطفاء نهائي
@@ -375,5 +384,7 @@ export function HarfaaRadioStudio() {
         </div>
       </div>
     </div>
+      </div>
+    </details>
   );
 }
