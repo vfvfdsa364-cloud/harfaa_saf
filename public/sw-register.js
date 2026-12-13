@@ -10,7 +10,7 @@ if ("serviceWorker" in navigator) {
   const captainHost = host === "captain.harfaa.com" || host === "captain.herfa.com";
   const ownerHost = host === "owner.harfaa.com" || host === "owner.herfa.com";
   const owner = ownerHost || location.pathname === "/owner" || location.pathname.indexOf("/owner/") === 0;
-  const captain = !owner && (captainHost || location.pathname.indexOf("/captain") === 0);
+  const captain = !owner && (captainHost || location.pathname.indexOf("/captain") === 0 || /(?:\?|&)edition=captain(?:&|$)/.test(location.search));
   if (framed) {
     navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((reg) => reg.unregister())).catch(() => undefined);
   } else {

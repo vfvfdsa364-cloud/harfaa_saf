@@ -56,14 +56,19 @@ export const Route = createFileRoute("/")({
 });
 
 function installCaptain() {
-  const url = "https://harfaa.com/captain?edition=captain";
-  if (/Android/i.test(navigator.userAgent)) {
-    const fallback = encodeURIComponent(url);
-    window.location.href = `intent://harfaa.com/captain?edition=captain#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${fallback};end`;
+  const url = "/captain?edition=captain";
+  const android = /Android/i.test(navigator.userAgent);
+  const standalone =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const webview = android && /; wv\)|WebView/i.test(navigator.userAgent);
+  if (android && (standalone || webview)) {
+    const abs = "https://harfaa.com/captain?edition=captain";
+    const bare = abs.replace(/^https?:\/\//, "");
+    window.location.href = `intent://${bare}#Intent;scheme=https;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(abs)};end`;
     return;
   }
-  const opened = window.open(url, "_blank", "noopener");
-  if (!opened) window.location.assign(url);
+  window.location.assign(url);
 }
 
 function Welcome({ onEnter }: { onEnter: (query: string) => void }) {

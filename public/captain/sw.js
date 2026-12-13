@@ -85,6 +85,10 @@ self.addEventListener("push", (event) => {
   );
 });
 
+self.addEventListener("fetch", () => {
+  /* وجود المستمع يجعل أندرويد يعرض تثبيت كابتن حرفة. الطلب يكمل من الشبكة. */
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const targetUrl = sameOriginPath(event.notification.data?.url);

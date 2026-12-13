@@ -40,12 +40,16 @@ export function CaptainHome() {
 
 function openCaptainBrowser(url: string) {
   const android = /Android/i.test(navigator.userAgent);
-  if (android) {
+  const standalone =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const webview = android && /; wv\)|WebView/i.test(navigator.userAgent);
+  if (android && (standalone || webview)) {
     const bare = url.replace(/^https?:\/\//, "");
-    window.location.href = `intent://${bare}#Intent;scheme=https;action=android.intent.action.VIEW;end`;
+    window.location.href = `intent://${bare}#Intent;scheme=https;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(url)};end`;
     return;
   }
-  window.open(url, "_blank", "noopener");
+  window.location.assign(url);
 }
 
 function CaptainInstall() {
@@ -77,14 +81,23 @@ function CaptainInstall() {
         return;
       }
     }
-    openCaptainBrowser(link);
-    setHint("فُتح الرابط في المتصفح. من هناك اضغط تثبيت التطبيق.");
+    const android = /Android/i.test(navigator.userAgent);
+    const inside =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+      (android && /; wv\)|WebView/i.test(navigator.userAgent));
+    if (inside) {
+      openCaptainBrowser(link);
+      setHint("فُتح متصفح الهاتف. من قائمته اختر تثبيت التطبيق.");
+      return;
+    }
+    setHint("من قائمة المتصفح اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».");
   }
 
   return (
     <section className="mt-3 rounded-[1.4rem] bg-white p-4 text-[#10233d] ring-1 ring-[#10233d]/10">
       <h2 className="text-base font-bold">تثبيت نسخة الكابتن</h2>
-      <p className="mt-1 text-sm leading-6 text-[#4d6074]">الزر يثبت التطبيق إن ظهرت نافذة التثبيت. الرابط يفتح المتصفح ليكمل التنزيل هناك.</p>
+      <p className="mt-1 text-sm leading-6 text-[#4d6074]">من قائمة المتصفح اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». لا يلزم كروم بعينه.</p>
       <a
         href={link}
         rel="nofollow"
