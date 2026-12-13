@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { LegalPage } from "@/components/legal-page";
 import { resumeAccess } from "@/lib/access";
-import { eraseAccount, requestDeleteCode } from "@/lib/account";
+import { eraseAccount, eraseSignedAccount, requestDeleteCode } from "@/lib/account";
 import { captainDeviceKey, deviceKey, forgetEdition } from "@/lib/device-key";
 import { isIraqiPhone } from "@/lib/phone";
 import { useApp } from "@/lib/store";
@@ -27,6 +27,7 @@ function PrivacyPage() {
   const [typed, setTyped] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
+  const [deviceDelete, setDeviceDelete] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [courtTaps, setCourtTaps] = useState(0);
@@ -58,11 +59,41 @@ function PrivacyPage() {
     try {
       const key = await resolveKey(clean);
       await resumeAccess({ data: { phone: clean, deviceKey: key } }).catch(() => undefined);
-      await requestDeleteCode({ data: { phone: clean } });
+      const result = await requestDeleteCode({ data: { phone: clean } });
+      if (result.channel === "device") {
+        setDeviceDelete(true);
+        setNote("الرسائل النصية غير مفعّلة. الحذف يتم من هذا الهاتف بعد التأكيد.");
+        return;
+      }
       setSent(true);
-      setNote("أُرسل الرمز إلى رسائل الإدارة في الإعدادات.");
+      setNote("أُرسل الرمز في رسالة نصية.");
     } catch (reason) {
       setNote(reason instanceof Error ? reason.message : "تعذر إرسال الرمز.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function finishDeleted() {
+    forgetEdition(role === "captain" ? "captain" : "customer");
+    wipe();
+    setOpen(false);
+    setSent(false);
+    setDeviceDelete(false);
+    setTyped("");
+    setCode("");
+    setNote("حُذف الحساب. للرجوع سجّل من جديد.");
+  }
+
+  async function eraseOnDevice() {
+    const clean = typed.replace(/\s/g, "");
+    setBusy(true);
+    try {
+      const key = await resolveKey(clean);
+      await eraseSignedAccount({ data: { phone: clean, deviceKey: key } });
+      await finishDeleted();
+    } catch (reason) {
+      setNote(reason instanceof Error ? reason.message : "تعذر الحذف. أعد المحاولة.");
     } finally {
       setBusy(false);
     }
@@ -74,13 +105,7 @@ function PrivacyPage() {
     try {
       const key = await resolveKey(clean);
       await eraseAccount({ data: { phone: clean, code, deviceKey: key } });
-      forgetEdition(role === "captain" ? "captain" : "customer");
-      wipe();
-      setOpen(false);
-      setSent(false);
-      setTyped("");
-      setCode("");
-      setNote("حُذف الحساب. للرجوع سجّل من جديد.");
+      await finishDeleted();
     } catch (reason) {
       setNote(reason instanceof Error ? reason.message : "تعذر الحذف. أعد المحاولة.");
     } finally {
@@ -192,7 +217,7 @@ function PrivacyPage() {
       </div>
 
       <h2 id="delete-account" className="scroll-mt-24 pt-2 text-lg font-bold">حذف الحساب</h2>
-      <p>اكتب رقم الحساب من نفس الهاتف الذي تستخدمه. يُحذف الملف المحلي وسجلات الخادم المرتبطة بهذا الرقم.</p>
+      <p>اكتب رقم الحساب من نفس الهاتف. إذا كانت الرسائل النصية مفعّلة يصل رمز. وإذا لم تكن مفعّلة، يؤكَّد الحذف من هذا الهاتف مباشرة.</p>
       <button type="button" onClick={() => { setOpen(true); setNote("عليك فتح القفل"); }} className="mx-auto flex size-16 items-center justify-center rounded-full bg-[#146c36] text-white" aria-label="القفل">
         <svg viewBox="0 0 24 24" className="size-8" aria-hidden>
           <path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3H9z" />
@@ -204,8 +229,13 @@ function PrivacyPage() {
           <p className="font-semibold">عليك فتح القفل</p>
           <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="07xxxxxxxxx" className="h-12 rounded-xl bg-white px-3 font-normal text-[#10233d] ring-1 ring-line" dir="ltr" inputMode="numeric" />
           <button type="button" disabled={busy} onClick={() => void askCode()} className="h-12 rounded-xl bg-[#146c36] px-4 font-bold text-white disabled:opacity-50">
-            {busy && !sent ? "جارٍ الإرسال…" : "اطلب الرمز"}
+            {busy && !sent && !deviceDelete ? "جارٍ التحقق…" : "متابعة الحذف"}
           </button>
+          {deviceDelete && (
+            <button type="button" disabled={busy} onClick={() => void eraseOnDevice()} className="h-12 rounded-xl bg-[#9f1d1d] px-4 font-bold text-white disabled:opacity-50">
+              {busy ? "جارٍ الحذف…" : "تأكيد حذف الحساب من هذا الهاتف"}
+            </button>
+          )}
           {sent && (
             <>
               <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="رمز التحقق" className="h-12 rounded-xl bg-white px-3 font-normal text-[#10233d] ring-1 ring-line" dir="ltr" inputMode="numeric" />

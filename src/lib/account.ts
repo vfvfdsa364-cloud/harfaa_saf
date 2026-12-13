@@ -126,6 +126,8 @@ export const requestDeleteCode = createServerFn({ method: "POST" })
     const sql = await db();
     const members = await sql<{ phone: string }>`select phone from members where phone = ${data.phone} limit 1`;
     if (!members[0]) throw new Error("سجل الدخول أولاً.");
+    const { smsConfigured } = await import("@/lib/sms.server");
+    if (!smsConfigured()) return { ok: true as const, channel: "device" as const };
     const now = Date.now();
     const prev = await sql<{ sent_at: number; sends: number }>`
       select sent_at, sends from delete_codes where phone = ${data.phone} limit 1
@@ -153,6 +155,23 @@ export const requestDeleteCode = createServerFn({ method: "POST" })
       await sql`delete from delete_codes where phone = ${data.phone}`;
       throw error;
     }
+    return { ok: true as const, channel: "sms" as const };
+  });
+
+export const eraseSignedAccount = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const row = (input ?? {}) as { phone?: string; deviceKey?: string };
+    const deviceKey = String(row.deviceKey ?? "");
+    if (!/^[A-Za-z0-9_-]{43,128}$/.test(deviceKey)) throw new Error("تعذر تثبيت هذا الجهاز.");
+    return { phone: cleanPhone(row.phone), deviceKey };
+  })
+  .handler(async ({ data }) => {
+    const { accountPhone } = await import("@/lib/account-session.server");
+    const { requireActor } = await import("@/lib/access.server");
+    const current = await accountPhone();
+    if (!current || current !== data.phone) throw new Error("سجل الدخول أولاً.");
+    await requireActor(data.deviceKey, data.phone);
+    await wipeAccount(data.phone);
     return { ok: true as const };
   });
 
@@ -181,43 +200,49 @@ export const eraseAccount = createServerFn({ method: "POST" })
       throw new Error("الرمز غير صحيح.");
     }
     await sql`update delete_codes set used_at = ${Date.now()}, code_plain = '' where phone = ${data.phone}`;
-    const renewTitle = "حدّث معلوماتك";
-    const renewBody = "حُذفت معلوماتك من حرفة. حدّثها وأعد إرسال الاستمارة إلى فريق حرفة حتى يُفتح التطبيق من جديد.";
-    await sql`
-      insert into admin_notices (id, phone, title, body, created_at)
-      values (${`renew-${data.phone}`.slice(0, 80)}, ${data.phone}, ${renewTitle}, ${renewBody}, ${Date.now()})
-      on conflict (id) do update set title = excluded.title, body = excluded.body, created_at = excluded.created_at
-    `.catch(() => undefined);
-    const { alertPhoneList } = await import("@/lib/push-dispatch.server");
-    await alertPhoneList([data.phone], { title: renewTitle, body: renewBody, url: "/settings", tag: "harfaa-renew" }).catch(() => undefined);
-    await sql`
-      delete from job_messages
-      where job_id in (select id from live_jobs where phone = ${data.phone} or owner_phone = ${data.phone})
-    `.catch(() => undefined);
-    await sql`delete from live_jobs where phone = ${data.phone} or owner_phone = ${data.phone}`.catch(() => undefined);
-    await sql`delete from captain_files where phone = ${data.phone}`.catch(() => undefined);
-    await sql`delete from vehicle_papers where phone = ${data.phone}`.catch(() => undefined);
-    await sql`delete from captain_rank where phone = ${data.phone}`.catch(() => undefined);
-    await sql`delete from members where phone = ${data.phone}`.catch(() => undefined);
-    await sql`delete from push_subs where phone = ${data.phone}`.catch(() => undefined);
-    await sql`delete from wallet_receipts where phone = ${data.phone}`.catch(() => undefined);
-    await sql`delete from captain_wallet where phone = ${data.phone}`.catch(() => undefined);
-    await sql`delete from wallet_charges where phone = ${data.phone}`.catch(() => undefined);
-    await sql`delete from wallet_logs where phone = ${data.phone}`.catch(() => undefined);
-    await sql`delete from zaincash_orders where user_id = ${data.phone}`.catch(() => undefined);
-    await sql`delete from zaincash_payments where user_id = ${data.phone}`.catch(() => undefined);
-    await sql`delete from delete_keys where phone = ${data.phone}`.catch(() => undefined);
-    await sql`update account_sessions set revoked_at = ${Date.now()} where phone = ${data.phone}`.catch(() => undefined);
-    await sql`delete from account_sessions where phone = ${data.phone}`.catch(() => undefined);
-    await sql`delete from account_devices where phone = ${data.phone}`.catch(() => undefined);
-    await sql`update signed_devices set revoked_at = ${Date.now()} where phone = ${data.phone}`.catch(() => undefined);
-    await sql`delete from delete_codes where phone = ${data.phone}`.catch(() => undefined);
-    await sql`
-      insert into privacy_requests (phone, kind, note, created_at)
-      values (${data.phone}, ${"delete"}, ${"حذف حساب من التطبيق"}, ${Date.now()})
-    `.catch(() => undefined);
-    const { clearSessionCookie } = await import("@/lib/access.server");
-    clearSessionCookie();
-    deleteCookie(SESSION_COOKIE, { path: "/" });
+    await wipeAccount(data.phone);
     return { ok: true as const };
   });
+
+async function wipeAccount(phone: string) {
+  if (phone === (await ownerHandset())) throw new Error("رقم حرفة ومحفظته لا يُحذفان من التطبيق.");
+  const sql = await db();
+  const renewTitle = "حدّث معلوماتك";
+  const renewBody = "حُذفت معلوماتك من حرفة. حدّثها وأعد إرسال الاستمارة إلى فريق حرفة حتى يُفتح التطبيق من جديد.";
+  await sql`
+    insert into admin_notices (id, phone, title, body, created_at)
+    values (${`renew-${phone}`.slice(0, 80)}, ${phone}, ${renewTitle}, ${renewBody}, ${Date.now()})
+    on conflict (id) do update set title = excluded.title, body = excluded.body, created_at = excluded.created_at
+  `.catch(() => undefined);
+  const { alertPhoneList } = await import("@/lib/push-dispatch.server");
+  await alertPhoneList([phone], { title: renewTitle, body: renewBody, url: "/settings", tag: "harfaa-renew" }).catch(() => undefined);
+  await sql`
+    delete from job_messages
+    where job_id in (select id from live_jobs where phone = ${phone} or owner_phone = ${phone})
+  `.catch(() => undefined);
+  await sql`delete from live_jobs where phone = ${phone} or owner_phone = ${phone}`.catch(() => undefined);
+  await sql`delete from captain_files where phone = ${phone}`.catch(() => undefined);
+  await sql`delete from vehicle_papers where phone = ${phone}`.catch(() => undefined);
+  await sql`delete from captain_rank where phone = ${phone}`.catch(() => undefined);
+  await sql`delete from members where phone = ${phone}`.catch(() => undefined);
+  await sql`delete from push_subs where phone = ${phone}`.catch(() => undefined);
+  await sql`delete from wallet_receipts where phone = ${phone}`.catch(() => undefined);
+  await sql`delete from captain_wallet where phone = ${phone}`.catch(() => undefined);
+  await sql`delete from wallet_charges where phone = ${phone}`.catch(() => undefined);
+  await sql`delete from wallet_logs where phone = ${phone}`.catch(() => undefined);
+  await sql`delete from zaincash_orders where user_id = ${phone}`.catch(() => undefined);
+  await sql`delete from zaincash_payments where user_id = ${phone}`.catch(() => undefined);
+  await sql`delete from delete_keys where phone = ${phone}`.catch(() => undefined);
+  await sql`update account_sessions set revoked_at = ${Date.now()} where phone = ${phone}`.catch(() => undefined);
+  await sql`delete from account_sessions where phone = ${phone}`.catch(() => undefined);
+  await sql`delete from account_devices where phone = ${phone}`.catch(() => undefined);
+  await sql`update signed_devices set revoked_at = ${Date.now()} where phone = ${phone}`.catch(() => undefined);
+  await sql`delete from delete_codes where phone = ${phone}`.catch(() => undefined);
+  await sql`
+    insert into privacy_requests (phone, kind, note, created_at)
+    values (${phone}, ${"delete"}, ${"حذف حساب من التطبيق"}, ${Date.now()})
+  `.catch(() => undefined);
+  const { clearSessionCookie } = await import("@/lib/access.server");
+  clearSessionCookie();
+  deleteCookie(SESSION_COOKIE, { path: "/" });
+}
