@@ -1256,11 +1256,11 @@ function DeleteQueue() {
   return (
     <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
       <h2 className="text-sm font-bold">طلبات حذف الحساب</h2>
-      <p className="mt-1 text-xs leading-6 text-stone">رغبة الزبون وصلت مع السبب. الحذف النهائي بعد تدقيقك وفحصك.</p>
+      <p className="mt-1 text-xs leading-6 text-stone">لكل من سجّل رقماً عراقياً، زبون أو كابتن. بعد تدقيق السبب يُحذف الحساب كله.</p>
       <div className="mt-3 grid gap-2">
         {rows.map((row) => (
           <article key={row.id} className="rounded-2xl bg-white p-3 ring-1 ring-line">
-            <p className="text-sm font-bold">{row.name || "حساب"} · <span dir="ltr">{row.phone}</span></p>
+            <p className="text-sm font-bold">{row.name || "حساب"} · {row.who === "captain" ? "كابتن" : "زبون"} · <span dir="ltr">{row.phone}</span></p>
             <p className="mt-1 text-sm leading-6">السبب: {row.reason}</p>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <button type="button" disabled={busy === row.id} onClick={() => void decide(row.id, true)} className="h-10 rounded-xl bg-[#9f1d1d] text-xs font-bold text-white disabled:opacity-50">بعد التدقيق: احذف نهائياً</button>

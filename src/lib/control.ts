@@ -1009,8 +1009,9 @@ export const listDeleteRequests = createServerFn({ method: "GET" })
   .handler(async () => {
     const sql = await openOwner("listDeleteRequests");
     await sql`alter table privacy_requests add column if not exists status text not null default ''`;
-    const rows = await sql<{ id: number; phone: string; note: string; created_at: number; name: string | null }>`
-      select r.id, r.phone, r.note, r.created_at, m.name
+    await sql`alter table privacy_requests add column if not exists who text not null default ''`;
+    const rows = await sql<{ id: number; phone: string; note: string; created_at: number; name: string | null; who: string | null; role: string | null }>`
+      select r.id, r.phone, r.note, r.created_at, r.who, m.name, m.role
       from privacy_requests r
       left join members m on m.phone = r.phone
       where r.kind = 'delete' and r.status = 'asked'
@@ -1022,6 +1023,7 @@ export const listDeleteRequests = createServerFn({ method: "GET" })
       phone: row.phone,
       reason: row.note,
       name: row.name || "",
+      who: row.who || row.role || "",
       createdAt: Number(row.created_at),
     }));
   });
@@ -1049,6 +1051,14 @@ export const decideDeleteRequest = createServerFn({ method: "POST" })
     const people = await sql<{ name: string }>`select name from members where phone = ${row.phone} limit 1`;
     await stampRenew(sql, [row.phone]);
     await wipePhone(sql, row.phone);
+    await sql`delete from job_messages where job_id in (select id from live_jobs where phone = ${row.phone} or owner_phone = ${row.phone})`.catch(() => undefined);
+    await sql`delete from live_jobs where phone = ${row.phone} or owner_phone = ${row.phone}`.catch(() => undefined);
+    await sql`delete from push_subs where phone = ${row.phone}`.catch(() => undefined);
+    await sql`delete from wallet_receipts where phone = ${row.phone}`.catch(() => undefined);
+    await sql`delete from captain_wallet where phone = ${row.phone}`.catch(() => undefined);
+    await sql`delete from wallet_charges where phone = ${row.phone}`.catch(() => undefined);
+    await sql`delete from wallet_logs where phone = ${row.phone}`.catch(() => undefined);
+    await sql`delete from account_devices where phone = ${row.phone}`.catch(() => undefined);
     await sql`
       insert into owner_trash (id, phone, label, days, purge_at, created_at)
       values (${`t-${now}-${row.phone}`}, ${row.phone}, ${people[0]?.name || row.phone}, ${30}, ${now + 30 * 24 * 60 * 60 * 1000}, ${now})

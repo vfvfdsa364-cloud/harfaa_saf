@@ -5,7 +5,7 @@ import { VehiclePapers } from "@/components/vehicle-papers";
 import { CaptainRegister } from "@/captain/register";
 import { Shell } from "@/components/shell";
 import { SafetyCard } from "@/components/safety";
-import { isIraqiPhone } from "@/lib/phone";
+import { isIraqiPhone, rememberedCaptainPhone, toIraqiPhone } from "@/lib/phone";
 import { APP_RELEASES, APP_VERSION } from "@/lib/app-admin";
 import { exitAppDirectly } from "@/lib/fresh-load";
 import { waHref } from "@/lib/whatsapp";
@@ -114,29 +114,37 @@ function SettingsPage() {
   }, [captainMode, captain?.phone, phone]);
 
   async function removeAccount() {
-    const clean = ((captainMode ? captain?.phone : phone) || phone).replace(/\s/g, "");
     const reason = deleteReason.replace(/\s+/g, " ").trim();
-    if (!isIraqiPhone(clean)) {
-      setDeleteNote("افتح الحساب من هذا الهاتف ثم أعد الطلب.");
-      return;
-    }
     if (reason.length < 3) {
       setDeleteNote("اكتب سبب الحذف.");
       return;
     }
+    const customerPhone = toIraqiPhone(phone);
+    const captainPhone = toIraqiPhone(captain?.phone || rememberedCaptainPhone());
+    const tries: { phone: string; key: string }[] = [];
+    if (customerPhone) tries.push({ phone: customerPhone, key: await deviceKey("customer") });
+    if (captainPhone) tries.push({ phone: captainPhone, key: await captainDeviceKey(captainPhone).catch(() => deviceKey("captain")) });
+    if (!tries.length) {
+      tries.push({ phone: "", key: await deviceKey("customer") });
+      tries.push({ phone: "", key: await deviceKey("captain") });
+    }
     setDeleteBusy(true);
     setDeleteNote("");
+    let last = "الحذف لمن سجّل رقماً عراقياً، زبون أو كابتن.";
     try {
-      const key = captainMode
-        ? await captainDeviceKey(clean).catch(() => deviceKey("captain"))
-        : await deviceKey("customer");
-      await resumeAccess({ data: { phone: clean, deviceKey: key } }).catch(() => undefined);
-      const result = await askAccountRemoval({ data: { phone: clean, deviceKey: key, reason } });
-      setDeleteAsk(false);
-      setDeleteReason("");
-      setDeleteNote(result.pending ? "طلبك موجود عند فريق حرفة." : "وصل الطلب. الحذف النهائي بعد تدقيق الفريق.");
-    } catch (reason) {
-      setDeleteNote(reason instanceof Error ? reason.message : "تعذر إرسال الطلب.");
+      for (const attempt of tries) {
+        try {
+          if (attempt.phone) await resumeAccess({ data: { phone: attempt.phone, deviceKey: attempt.key } }).catch(() => undefined);
+          const result = await askAccountRemoval({ data: { phone: attempt.phone, deviceKey: attempt.key, reason } });
+          setDeleteAsk(false);
+          setDeleteReason("");
+          setDeleteNote(result.pending ? "طلبك موجود عند فريق حرفة." : "وصل الطلب. الحذف النهائي للحساب كله بعد تدقيق الفريق.");
+          return;
+        } catch (error) {
+          last = error instanceof Error ? error.message : last;
+        }
+      }
+      setDeleteNote(last);
     } finally {
       setDeleteBusy(false);
     }

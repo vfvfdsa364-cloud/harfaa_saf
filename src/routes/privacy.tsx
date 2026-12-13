@@ -4,7 +4,7 @@ import { LegalPage } from "@/components/legal-page";
 import { resumeAccess } from "@/lib/access";
 import { askAccountRemoval } from "@/lib/account";
 import { captainDeviceKey, deviceKey } from "@/lib/device-key";
-import { isIraqiPhone } from "@/lib/phone";
+import { isIraqiPhone, rememberedCaptainPhone, toIraqiPhone } from "@/lib/phone";
 import { useApp } from "@/lib/store";
 
 export const Route = createFileRoute("/privacy")({
@@ -42,26 +42,38 @@ function PrivacyPage() {
   }
 
   async function eraseNow() {
-    const clean = accountPhone.replace(/\s/g, "");
     const why = reason.replace(/\s+/g, " ").trim();
-    if (!registered) {
-      setNote("افتح الحساب من هذا الهاتف ثم أعد الطلب.");
-      return;
-    }
     if (why.length < 3) {
       setNote("اكتب سبب الحذف.");
       return;
     }
+    const customerPhone = toIraqiPhone(phone);
+    const captainPhone = toIraqiPhone(captain?.phone || rememberedCaptainPhone());
+    const tries: { phone: string; key: string }[] = [];
+    const current = toIraqiPhone(accountPhone);
+    if (current) tries.push({ phone: current, key: await resolveKey(current) });
+    if (customerPhone && customerPhone !== current) tries.push({ phone: customerPhone, key: await deviceKey("customer") });
+    if (captainPhone && captainPhone !== current) tries.push({ phone: captainPhone, key: await captainDeviceKey(captainPhone).catch(() => deviceKey("captain")) });
+    if (!tries.length) {
+      tries.push({ phone: "", key: await deviceKey("customer") });
+      tries.push({ phone: "", key: await deviceKey("captain") });
+    }
     setBusy(true);
+    let last = "الحذف لمن سجّل رقماً عراقياً، زبون أو كابتن.";
     try {
-      const key = await resolveKey(clean);
-      await resumeAccess({ data: { phone: clean, deviceKey: key } }).catch(() => undefined);
-      const result = await askAccountRemoval({ data: { phone: clean, deviceKey: key, reason: why } });
-      setConfirm(false);
-      setReason("");
-      setNote(result.pending ? "طلبك موجود عند فريق حرفة." : "وصل الطلب. الحذف النهائي بعد تدقيق الفريق.");
-    } catch (reason) {
-      setNote(reason instanceof Error ? reason.message : "تعذر إرسال الطلب.");
+      for (const attempt of tries) {
+        try {
+          if (attempt.phone) await resumeAccess({ data: { phone: attempt.phone, deviceKey: attempt.key } }).catch(() => undefined);
+          const result = await askAccountRemoval({ data: { phone: attempt.phone, deviceKey: attempt.key, reason: why } });
+          setConfirm(false);
+          setReason("");
+          setNote(result.pending ? "طلبك موجود عند فريق حرفة." : "وصل الطلب. الحذف النهائي للحساب كله بعد تدقيق الفريق.");
+          return;
+        } catch (error) {
+          last = error instanceof Error ? error.message : last;
+        }
+      }
+      setNote(last);
     } finally {
       setBusy(false);
     }
@@ -171,7 +183,7 @@ function PrivacyPage() {
       </div>
 
       <h2 id="delete-account" className="scroll-mt-24 pt-2 text-lg font-bold">حذف الحساب</h2>
-      <p>الرغبة تكفي لفتح الطلب. فريق حرفة يدقق السبب ثم يحذف الحساب نهائياً.</p>
+      <p>لكل من سجّل رقماً عراقياً، زبون أو كابتن. الرغبة تفتح الطلب، وفريق حرفة يحذف الحساب كله بعد التدقيق.</p>
       {registered && accountName ? <p className="text-center font-semibold">{accountName}</p> : null}
       {confirm ? (
         <div className="grid gap-2">

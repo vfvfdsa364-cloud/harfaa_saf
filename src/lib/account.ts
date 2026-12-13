@@ -163,25 +163,39 @@ export const askAccountRemoval = createServerFn({ method: "POST" })
     const row = (input ?? {}) as { phone?: string; deviceKey?: string; reason?: string };
     const deviceKey = String(row.deviceKey ?? "");
     const reason = String(row.reason ?? "").replace(/\s+/g, " ").trim();
+    const phone = String(row.phone ?? "").replace(/\s/g, "");
     if (!/^[A-Za-z0-9_-]{43,128}$/.test(deviceKey)) throw new Error("تعذر تثبيت هذا الجهاز.");
     if (reason.length < 3 || reason.length > 180) throw new Error("اكتب سبب الحذف.");
-    return { phone: cleanPhone(row.phone), deviceKey, reason };
+    if (phone && !/^07\d{9}$/.test(phone)) throw new Error("رقم الهاتف غير صالح.");
+    return { phone, deviceKey, reason };
   })
   .handler(async ({ data }) => {
     const { requireActor } = await import("@/lib/access.server");
-    await requireActor(data.deviceKey, data.phone);
-    if (data.phone === (await ownerHandset())) throw new Error("رقم حرفة لا يُطلب حذفه من التطبيق.");
+    let actor: { phone: string; role: string };
+    try {
+      actor = await requireActor(data.deviceKey, data.phone || undefined);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (message === "سجل الدخول أولاً." || message === "هذه العملية لصاحب الحساب فقط.") {
+        throw new Error("الحذف لمن سجّل رقماً عراقياً، زبون أو كابتن.");
+      }
+      throw error;
+    }
+    if (!/^07\d{9}$/.test(actor.phone)) throw new Error("الحذف لمن سجّل رقماً عراقياً، زبون أو كابتن.");
+    if (actor.role !== "customer" && actor.role !== "captain") throw new Error("رقم حرفة لا يُطلب حذفه من التطبيق.");
+    if (actor.phone === (await ownerHandset())) throw new Error("رقم حرفة لا يُطلب حذفه من التطبيق.");
     const sql = await db();
     await sql`alter table privacy_requests add column if not exists status text not null default ''`;
+    await sql`alter table privacy_requests add column if not exists who text not null default ''`;
     const open = await sql<{ id: number }>`
       select id from privacy_requests
-      where phone = ${data.phone} and kind = 'delete' and status = 'asked'
+      where phone = ${actor.phone} and kind = 'delete' and status = 'asked'
       limit 1
     `;
     if (open[0]) return { ok: true as const, pending: true as const };
     await sql`
-      insert into privacy_requests (phone, kind, note, created_at, status)
-      values (${data.phone}, ${"delete"}, ${data.reason}, ${Date.now()}, ${"asked"})
+      insert into privacy_requests (phone, kind, note, created_at, status, who)
+      values (${actor.phone}, ${"delete"}, ${data.reason}, ${Date.now()}, ${"asked"}, ${actor.role})
     `;
     return { ok: true as const, pending: false as const };
   });
