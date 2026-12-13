@@ -14,7 +14,7 @@ import { useT } from "@/lib/i18n";
 import { useApp, type Lang, type ThemeMode } from "@/lib/store";
 import { captainDeviceKey, deviceKey, forgetEdition } from "@/lib/device-key";
 import { resumeAccess } from "@/lib/access";
-import { eraseSignedAccount } from "@/lib/account";
+import { askAccountRemoval } from "@/lib/account";
 import { checkSessionStatus, lockAccount, signOutAccount } from "@/lib/access";
 import { listNotices } from "@/lib/notices";
 import { previewOrderRingtone, primeAudio, stopAlarm } from "@/lib/chime";
@@ -71,7 +71,6 @@ function SettingsPage() {
   const register = useApp((s) => s.register);
   const payments = useApp((s) => s.payments);
   const clearDevice = useApp((s) => s.clearDevice);
-  const wipe = useApp((s) => s.eraseLocal);
   const setAway = useApp((s) => s.setAway);
   const registered = isIraqiPhone(phone);
   const captain = useApp((s) => s.captain);
@@ -83,6 +82,7 @@ function SettingsPage() {
   const [deleteAsk, setDeleteAsk] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteNote, setDeleteNote] = useState("");
+  const [deleteReason, setDeleteReason] = useState("");
   const [captainForm, setCaptainForm] = useState(false);
   const [publicCode, setPublicCode] = useState("");
   const t = useT();
@@ -115,8 +115,13 @@ function SettingsPage() {
 
   async function removeAccount() {
     const clean = ((captainMode ? captain?.phone : phone) || phone).replace(/\s/g, "");
+    const reason = deleteReason.replace(/\s+/g, " ").trim();
     if (!isIraqiPhone(clean)) {
-      setDeleteNote("سجل الدخول أولاً.");
+      setDeleteNote("افتح الحساب من هذا الهاتف ثم أعد الطلب.");
+      return;
+    }
+    if (reason.length < 3) {
+      setDeleteNote("اكتب سبب الحذف.");
       return;
     }
     setDeleteBusy(true);
@@ -126,13 +131,12 @@ function SettingsPage() {
         ? await captainDeviceKey(clean).catch(() => deviceKey("captain"))
         : await deviceKey("customer");
       await resumeAccess({ data: { phone: clean, deviceKey: key } }).catch(() => undefined);
-      await eraseSignedAccount({ data: { phone: clean, deviceKey: key } });
-      forgetEdition(captainMode ? "captain" : "customer");
-      wipe();
+      const result = await askAccountRemoval({ data: { phone: clean, deviceKey: key, reason } });
       setDeleteAsk(false);
-      setDeleteNote("حُذف الحساب. للرجوع سجّل من جديد.");
+      setDeleteReason("");
+      setDeleteNote(result.pending ? "طلبك موجود عند فريق حرفة." : "وصل الطلب. الحذف النهائي بعد تدقيق الفريق.");
     } catch (reason) {
-      setDeleteNote(reason instanceof Error ? reason.message : "تعذر الحذف.");
+      setDeleteNote(reason instanceof Error ? reason.message : "تعذر إرسال الطلب.");
     } finally {
       setDeleteBusy(false);
     }
@@ -597,15 +601,23 @@ function SettingsPage() {
       {about}
       <div className="mt-6 grid gap-2 pb-4">
         {deleteAsk ? (
-          <button
-            type="button"
-            disabled={deleteBusy}
-            onClick={() => void removeAccount()}
-            className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-[#9f1d1d] text-sm font-bold text-white disabled:opacity-50"
-          >
-            <Trash2 className="size-4" />
-            {deleteBusy ? "جارٍ الحذف…" : "نعم، احذف الحساب"}
-          </button>
+          <div className="grid gap-2">
+            <textarea
+              value={deleteReason}
+              onChange={(event) => setDeleteReason(event.target.value.slice(0, 180))}
+              placeholder="سبب الحذف"
+              className="min-h-20 rounded-2xl bg-white px-3 py-2 text-sm text-ink ring-1 ring-line"
+            />
+            <button
+              type="button"
+              disabled={deleteBusy}
+              onClick={() => void removeAccount()}
+              className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-[#9f1d1d] text-sm font-bold text-white disabled:opacity-50"
+            >
+              <Trash2 className="size-4" />
+              {deleteBusy ? "جارٍ الإرسال…" : "إرسال طلب الحذف"}
+            </button>
+          </div>
         ) : (
           <button
             type="button"
@@ -613,7 +625,7 @@ function SettingsPage() {
             className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white text-sm font-bold text-[#9f1d1d] ring-1 ring-[#9f1d1d]/40"
           >
             <Trash2 className="size-4" />
-            حذف الحساب
+            طلب حذف الحساب
           </button>
         )}
         {deleteAsk && !deleteBusy ? (

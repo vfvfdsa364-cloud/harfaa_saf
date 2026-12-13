@@ -80,7 +80,7 @@ export function requestBudget(pathname: string) {
   if (path === "/api/verification-upload") return { limit: 18, windowMs: 60_000 };
   if (path === "/api/owner/verification-file") return { limit: 60, windowMs: 60_000 };
   if (path === "/owner" || path.startsWith("/owner/") || path === "/owner-action" || path === "/review" || path.startsWith("/review/")) return { limit: 12, windowMs: 60_000 };
-  if (/ownerLogin|unlockReview|requestAccessCode|confirmAccess|eraseAccount|eraseSignedAccount|requestDeleteCode|mintVoucher|startZaincash|startWalletTopup|startAsiaTopup|confirmAsiaTopup|redeemVoucher|revealCard|startSearch|heartbeat|submitCaptainIdentityProfile|sendMySupportMessage|decideOwnerCaptainIdentityForm|replyOwnerSupportThread|submitResidentVerification|decideResidentVerification|submitMyOfficialNationalId|decideOwnerOfficialId/i.test(path)) {
+  if (/ownerLogin|unlockReview|requestAccessCode|confirmAccess|eraseAccount|eraseSignedAccount|askAccountRemoval|decideDeleteRequest|listDeleteRequests|requestDeleteCode|mintVoucher|startZaincash|startWalletTopup|startAsiaTopup|confirmAsiaTopup|redeemVoucher|revealCard|startSearch|heartbeat|submitCaptainIdentityProfile|sendMySupportMessage|decideOwnerCaptainIdentityForm|replyOwnerSupportThread|submitResidentVerification|decideResidentVerification|submitMyOfficialNationalId|decideOwnerOfficialId/i.test(path)) {
     return { limit: 8, windowMs: 60_000 };
   }
   if (path.startsWith("/_serverFn/")) return { limit: 6000, windowMs: 60_000 };

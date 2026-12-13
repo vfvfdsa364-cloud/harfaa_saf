@@ -1005,6 +1005,52 @@ export const trashMember = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+export const listDeleteRequests = createServerFn({ method: "GET" })
+  .handler(async () => {
+    const sql = await openOwner("listDeleteRequests");
+    await sql`alter table privacy_requests add column if not exists status text not null default ''`;
+    const rows = await sql<{ id: number; phone: string; note: string; created_at: number; name: string | null }>`
+      select r.id, r.phone, r.note, r.created_at, m.name
+      from privacy_requests r
+      left join members m on m.phone = r.phone
+      where r.kind = 'delete' and r.status = 'asked'
+      order by r.created_at desc
+      limit 40
+    `;
+    return rows.map((row) => ({
+      id: Number(row.id),
+      phone: row.phone,
+      reason: row.note,
+      name: row.name || "",
+      createdAt: Number(row.created_at),
+    }));
+  });
+
+export const decideDeleteRequest = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const row = (input ?? {}) as { id?: number; accept?: boolean };
+    const id = Number(row.id);
+    if (!Number.isInteger(id) || id < 1) throw new Error("الطلب غير صالح");
+    return { id, accept: row.accept === true };
+  })
+  .handler(async ({ data }) => {
+    const sql = await openOwner("decideDeleteRequest");
+    await sql`alter table privacy_requests add column if not exists status text not null default ''`;
+    const rows = await sql<{ phone: string; status: string }>`
+      select phone, status from privacy_requests where id = ${data.id} and kind = 'delete' limit 1
+    `;
+    const row = rows[0];
+    if (!row || row.status !== "asked") throw new Error("الطلب لم يعد معلقاً");
+    if (!data.accept) {
+      await sql`update privacy_requests set status = 'rejected' where id = ${data.id}`;
+      return { ok: true as const, removed: false as const };
+    }
+    const { purgeAccount } = await import("@/lib/account");
+    await purgeAccount(row.phone);
+    await sql`update privacy_requests set status = 'done' where id = ${data.id}`;
+    return { ok: true as const, removed: true as const };
+  });
+
 export const liftBan = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
     const row = (input ?? {}) as { pin?: string; phone?: string };

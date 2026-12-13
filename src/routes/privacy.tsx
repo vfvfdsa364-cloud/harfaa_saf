@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { LegalPage } from "@/components/legal-page";
 import { resumeAccess } from "@/lib/access";
-import { eraseSignedAccount } from "@/lib/account";
-import { captainDeviceKey, deviceKey, forgetEdition } from "@/lib/device-key";
+import { askAccountRemoval } from "@/lib/account";
+import { captainDeviceKey, deviceKey } from "@/lib/device-key";
 import { isIraqiPhone } from "@/lib/phone";
 import { useApp } from "@/lib/store";
 
@@ -22,8 +22,8 @@ function PrivacyPage() {
   const customerName = useApp((s) => s.customerName);
   const captain = useApp((s) => s.captain);
   const role = useApp((s) => s.role);
-  const wipe = useApp((s) => s.eraseLocal);
   const [confirm, setConfirm] = useState(false);
+  const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [courtTaps, setCourtTaps] = useState(0);
@@ -43,21 +43,25 @@ function PrivacyPage() {
 
   async function eraseNow() {
     const clean = accountPhone.replace(/\s/g, "");
+    const why = reason.replace(/\s+/g, " ").trim();
     if (!registered) {
-      setNote("سجل الدخول أولاً.");
+      setNote("افتح الحساب من هذا الهاتف ثم أعد الطلب.");
+      return;
+    }
+    if (why.length < 3) {
+      setNote("اكتب سبب الحذف.");
       return;
     }
     setBusy(true);
     try {
       const key = await resolveKey(clean);
       await resumeAccess({ data: { phone: clean, deviceKey: key } }).catch(() => undefined);
-      await eraseSignedAccount({ data: { phone: clean, deviceKey: key } });
-      forgetEdition(role === "captain" ? "captain" : "customer");
-      wipe();
+      const result = await askAccountRemoval({ data: { phone: clean, deviceKey: key, reason: why } });
       setConfirm(false);
-      setNote("حُذف الحساب. للرجوع سجّل من جديد.");
+      setReason("");
+      setNote(result.pending ? "طلبك موجود عند فريق حرفة." : "وصل الطلب. الحذف النهائي بعد تدقيق الفريق.");
     } catch (reason) {
-      setNote(reason instanceof Error ? reason.message : "تعذر الحذف. أعد المحاولة.");
+      setNote(reason instanceof Error ? reason.message : "تعذر إرسال الطلب.");
     } finally {
       setBusy(false);
     }
@@ -167,18 +171,19 @@ function PrivacyPage() {
       </div>
 
       <h2 id="delete-account" className="scroll-mt-24 pt-2 text-lg font-bold">حذف الحساب</h2>
-      <p>من هذا الهاتف، بخطوتين. يُحذف الملف والطلبات والرسائل.</p>
+      <p>الرغبة تكفي لفتح الطلب. فريق حرفة يدقق السبب ثم يحذف الحساب نهائياً.</p>
       {registered && accountName ? <p className="text-center font-semibold">{accountName}</p> : null}
       {confirm ? (
         <div className="grid gap-2">
+          <textarea value={reason} onChange={(event) => setReason(event.target.value.slice(0, 180))} placeholder="سبب الحذف" className="min-h-20 rounded-xl bg-white px-3 py-2 text-sm text-[#10233d] ring-1 ring-line" />
           <button type="button" disabled={busy} onClick={() => void eraseNow()} className="h-12 rounded-xl bg-[#9f1d1d] px-4 font-bold text-white disabled:opacity-50">
-            {busy ? "جارٍ الحذف…" : "نعم، احذف الحساب"}
+            {busy ? "جارٍ الإرسال…" : "إرسال طلب الحذف"}
           </button>
           {!busy ? <button type="button" onClick={() => setConfirm(false)} className="h-11 text-sm font-bold text-stone">تراجع</button> : null}
         </div>
       ) : (
         <button type="button" onClick={() => { setConfirm(true); setNote(""); }} className="h-12 rounded-xl bg-[#9f1d1d] px-4 font-bold text-white">
-          حذف الحساب
+          طلب حذف الحساب
         </button>
       )}
       {note && <p className="font-semibold">{note}</p>}

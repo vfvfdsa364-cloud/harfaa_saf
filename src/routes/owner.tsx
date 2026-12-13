@@ -2,7 +2,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChartColumn, Cloud, CreditCard, Database, Globe, Lock, Mail, MapPin, Radio, Scale, Server, Shield, ShieldCheck, UserCheck, UserRound, Wrench } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { approveCaptainFile, banUser, changeOwnerPin, dropCaptainFile, factoryBackup, factoryReset, factoryWipe, liftBan, memberFile, openDossier, openDossiers, ownerBrief, ownerLogin, ownerLogout, ownerMail, postMail, pruneStorageNow, rejectCaptainFile, sendNotice, setAppPower, setBrandMark, trashMember } from "@/lib/control";
+import { approveCaptainFile, banUser, changeOwnerPin, decideDeleteRequest, dropCaptainFile, factoryBackup, factoryReset, factoryWipe, liftBan, listDeleteRequests, memberFile, openDossier, openDossiers, ownerBrief, ownerLogin, ownerLogout, ownerMail, postMail, pruneStorageNow, rejectCaptainFile, sendNotice, setAppPower, setBrandMark, trashMember } from "@/lib/control";
 import { listCardOrders, listReceipts, mintVouchers, revealCard } from "@/lib/wallet";
 import { VOUCHER_AMOUNTS } from "@/lib/credit";
 import { BAN_REASONS } from "@/lib/ban-reasons";
@@ -572,6 +572,7 @@ function OwnerPage() {
     <>
       {tab === "home" && (
         <div className="grid gap-3">
+          <DeleteQueue />
           <div className="rounded-[1.75rem] bg-white/10 px-4 py-3 ring-1 ring-white/10">
             <p className="text-xs font-bold text-gold">غرفة التحكم</p>
             <h2 className="text-lg font-bold">تشغيل حرفة الآن</h2>
@@ -694,6 +695,7 @@ function OwnerPage() {
       )}
       {tab === "customers" && (
         <div className="grid gap-3">
+        <DeleteQueue />
         <Table
           title="الزبائن"
           rows={customers}
@@ -1226,6 +1228,48 @@ function FactoryReset() {
           <button type="button" onClick={() => setOpen(false)} className="h-11 rounded-xl bg-transparent text-sm font-bold text-white ring-1 ring-white">رجوع</button>
         </div>
       )}
+    </section>
+  );
+}
+
+function DeleteQueue() {
+  const [rows, setRows] = useState([]);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(0);
+  useEffect(() => {
+    void listDeleteRequests().then(setRows).catch(() => setNote("تعذر قراءة طلبات الحذف."));
+  }, []);
+  async function decide(id, accept) {
+    setBusy(id);
+    setNote("");
+    try {
+      await decideDeleteRequest({ data: { id, accept } });
+      setRows((current) => current.filter((row) => row.id !== id));
+      setNote(accept ? "حُذف الحساب نهائياً بعد التدقيق." : "رُفض الطلب. الحساب بقي.");
+    } catch (reason) {
+      setNote(reason instanceof Error ? reason.message : "تعذر تنفيذ القرار.");
+    } finally {
+      setBusy(0);
+    }
+  }
+  if (!rows.length && !note) return null;
+  return (
+    <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
+      <h2 className="text-sm font-bold">طلبات حذف الحساب</h2>
+      <p className="mt-1 text-xs leading-6 text-stone">رغبة الزبون وصلت مع السبب. الحذف النهائي بعد تدقيقك وفحصك.</p>
+      <div className="mt-3 grid gap-2">
+        {rows.map((row) => (
+          <article key={row.id} className="rounded-2xl bg-white p-3 ring-1 ring-line">
+            <p className="text-sm font-bold">{row.name || "حساب"} · <span dir="ltr">{row.phone}</span></p>
+            <p className="mt-1 text-sm leading-6">السبب: {row.reason}</p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <button type="button" disabled={busy === row.id} onClick={() => void decide(row.id, true)} className="h-10 rounded-xl bg-[#9f1d1d] text-xs font-bold text-white disabled:opacity-50">بعد التدقيق: احذف نهائياً</button>
+              <button type="button" disabled={busy === row.id} onClick={() => void decide(row.id, false)} className="h-10 rounded-xl bg-white text-xs font-bold ring-1 ring-line disabled:opacity-50">إبقاء الحساب</button>
+            </div>
+          </article>
+        ))}
+      </div>
+      {note ? <p className="mt-2 text-xs font-bold">{note}</p> : null}
     </section>
   );
 }
