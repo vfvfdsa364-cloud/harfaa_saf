@@ -7,4 +7,4 @@ Disallow: /_serverFn
 Disallow: /api/
 Disallow: /tiles/
 
-Sitemap: https://harfaa.com/sitemap.xml
+Sitemap: https://www.harfaa.com/sitemap.xml

@@ -1,4 +1,4 @@
-export const SITE_ORIGIN = "https://harfaa.com";
+export const SITE_ORIGIN = "https://www.harfaa.com";
 
 export const PUBLIC_INDEXABLE_PATHS = [
   "/",
@@ -118,9 +118,9 @@ function isStaticOrInternalEndpoint(path: string): boolean {
 
 /**
  * Returns a 301 canonical redirect target for GET/HEAD requests on harfaa.com / www.harfaa.com:
- * 1. Consolidates www.harfaa.com (HTTP or HTTPS) -> https://harfaa.com
+ * 1. Consolidates harfaa.com (HTTP or HTTPS) -> https://www.harfaa.com
  *    (exempts /.well-known/assetlinks.json so Android App Links verification stays HTTP 200).
- * 2. Upgrades http://harfaa.com -> https://harfaa.com.
+ * 2. Upgrades http://www.harfaa.com -> https://www.harfaa.com.
  * 3. Strips trailing or duplicate slashes on non-root document paths (e.g. /captain/ -> /captain)
  *    using a permanent 301 instead of a temporary 307.
  */
@@ -137,13 +137,10 @@ export function canonicalRedirectTarget(input: {
 
   if (host !== "harfaa.com" && host !== "www.harfaa.com") return null;
 
-  // Keep Android App Links verification reachable without redirect on www.harfaa.com over HTTPS.
-  if (host === "www.harfaa.com" && proto !== "http" && rawPath === "/.well-known/assetlinks.json") {
-    return null;
-  }
+  if (proto !== "http" && rawPath === "/.well-known/assetlinks.json") return null;
 
   const normalized = isStaticOrInternalEndpoint(rawPath) ? rawPath : normalizeSeoPath(rawPath);
-  const needsHostRedirect = host === "www.harfaa.com";
+  const needsHostRedirect = host === "harfaa.com";
   const needsHttps = proto === "http";
   const needsPathRedirect = !isStaticOrInternalEndpoint(rawPath) && normalized !== rawPath;
 

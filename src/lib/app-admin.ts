@@ -7,10 +7,11 @@ export const TRIAL_UNTIL_NOTE = "كل مطالبة عن العمل تُوجَّ�
 export const TRIAL_FREE = false;
 declare const __HARFAA_BUILD_ID__: string | undefined;
 
-export const APP_VERSION = "1.4.80";
+export const APP_VERSION = "1.4.81";
 export const APP_BUILD_ID = typeof __HARFAA_BUILD_ID__ === "string" && __HARFAA_BUILD_ID__ ? __HARFAA_BUILD_ID__ : APP_VERSION;
 
 export const APP_RELEASES = [
+  { version: "1.4.81", note: "عنوان الموقع صار www.harfaa.com، والعنوان القصير يحوّل إليه." },
   { version: "1.4.80", note: "لوحة الطلب المفتوح ثابتة، وتنسدل للأعلى والأسفل فقط." },
   { version: "1.4.79", note: "أنا زبون يثبّت تطبيق الزبون، وأنا كابتن يثبّت تطبيق الكابتن." },
   { version: "1.4.78", note: "تثبيت الكابتن يفتح متصفح الهاتف نفسه، بلا اشتراط كروم." },

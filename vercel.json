@@ -32,7 +32,7 @@
         { "type": "host", "value": "harfaa.com" },
         { "type": "header", "key": "x-forwarded-proto", "value": "http" }
       ],
-      "destination": "https://harfaa.com/",
+      "destination": "https://www.harfaa.com/",
       "statusCode": 301
     },
     {
@@ -41,7 +41,7 @@
         { "type": "host", "value": "harfaa.com" },
         { "type": "header", "key": "x-forwarded-proto", "value": "http" }
       ],
-      "destination": "https://harfaa.com/:path*",
+      "destination": "https://www.harfaa.com/:path*",
       "statusCode": 301
     }
   ],

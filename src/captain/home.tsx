@@ -44,7 +44,7 @@ function openCaptainBrowser(url: string) {
 }
 
 function CaptainInstall() {
-  const link = "https://harfaa.com/captain?edition=captain";
+  const link = "https://www.harfaa.com/captain?edition=captain";
   const [hint, setHint] = useState("");
   const prompt = useRef<InstallPrompt | null>(null);
 

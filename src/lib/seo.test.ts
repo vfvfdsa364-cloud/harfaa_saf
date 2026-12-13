@@ -19,11 +19,11 @@ test("normalizeSeoPath and canonicalUrl produce clean self-referencing URLs with
   assert.equal(normalizeSeoPath("/privacy///"), "/privacy");
   assert.equal(normalizeSeoPath("/terms#section"), "/terms");
 
-  assert.equal(canonicalUrl("/"), "https://harfaa.com/");
-  assert.equal(canonicalUrl("/captain/"), "https://harfaa.com/captain");
-  assert.equal(canonicalUrl("/privacy"), "https://harfaa.com/privacy");
-  assert.equal(canonicalUrl("/terms"), "https://harfaa.com/terms");
-  assert.equal(canonicalUrl("/refund"), "https://harfaa.com/refund");
+  assert.equal(canonicalUrl("/"), "https://www.harfaa.com/");
+  assert.equal(canonicalUrl("/captain/"), "https://www.harfaa.com/captain");
+  assert.equal(canonicalUrl("/privacy"), "https://www.harfaa.com/privacy");
+  assert.equal(canonicalUrl("/terms"), "https://www.harfaa.com/terms");
+  assert.equal(canonicalUrl("/refund"), "https://www.harfaa.com/refund");
 
   // Every public page must have its own distinct canonical URL (never one shared canonical).
   const canonicals = PUBLIC_INDEXABLE_PATHS.map((path) => seoMetaForPath(path).canonical);
@@ -69,47 +69,40 @@ test("private user, captain workspace, owner, and auth-gated routes are excluded
   assert.equal(robotsDirectiveForPath("/owner"), "noindex, nofollow, noarchive");
 });
 
-test("canonicalRedirectTarget unifies www, http, and trailing slashes with 301 while preserving assetlinks and avoiding loops", () => {
-  // www -> apex (both http and https)
+test("canonicalRedirectTarget unifies the bare domain onto www, and http and trailing slashes with 301, while preserving assetlinks and avoiding loops", () => {
   assert.equal(
-    canonicalRedirectTarget({ host: "www.harfaa.com", proto: "https", pathname: "/", search: "" }),
-    "https://harfaa.com/",
+    canonicalRedirectTarget({ host: "harfaa.com", proto: "https", pathname: "/", search: "" }),
+    "https://www.harfaa.com/",
   );
   assert.equal(
-    canonicalRedirectTarget({ host: "www.harfaa.com", proto: "http", pathname: "/privacy", search: "" }),
-    "https://harfaa.com/privacy",
+    canonicalRedirectTarget({ host: "harfaa.com", proto: "http", pathname: "/privacy", search: "" }),
+    "https://www.harfaa.com/privacy",
   );
   assert.equal(
-    canonicalRedirectTarget({ host: "www.harfaa.com", proto: "https", pathname: "/captain/", search: "?edition=captain" }),
-    "https://harfaa.com/captain?edition=captain",
-  );
-
-  // http apex -> https apex
-  assert.equal(
-    canonicalRedirectTarget({ host: "harfaa.com", proto: "http", pathname: "/terms", search: "" }),
-    "https://harfaa.com/terms",
-  );
-
-  // trailing slash on apex document paths -> 301 to clean path
-  assert.equal(
-    canonicalRedirectTarget({ host: "harfaa.com", proto: "https", pathname: "/captain/", search: "" }),
-    "https://harfaa.com/captain",
+    canonicalRedirectTarget({ host: "harfaa.com", proto: "https", pathname: "/captain/", search: "?edition=captain" }),
+    "https://www.harfaa.com/captain?edition=captain",
   );
   assert.equal(
-    canonicalRedirectTarget({ host: "harfaa.com", proto: "https", pathname: "/privacy/", search: "" }),
-    "https://harfaa.com/privacy",
+    canonicalRedirectTarget({ host: "www.harfaa.com", proto: "http", pathname: "/terms", search: "" }),
+    "https://www.harfaa.com/terms",
+  );
+  assert.equal(
+    canonicalRedirectTarget({ host: "www.harfaa.com", proto: "https", pathname: "/captain/", search: "" }),
+    "https://www.harfaa.com/captain",
+  );
+  assert.equal(
+    canonicalRedirectTarget({ host: "www.harfaa.com", proto: "https", pathname: "/privacy/", search: "" }),
+    "https://www.harfaa.com/privacy",
   );
 
-  // already canonical -> null (no redirect loop!)
   for (const path of PUBLIC_INDEXABLE_PATHS) {
     assert.equal(
-      canonicalRedirectTarget({ host: "harfaa.com", proto: "https", pathname: path, search: "" }),
+      canonicalRedirectTarget({ host: "www.harfaa.com", proto: "https", pathname: path, search: "" }),
       null,
       `canonical path ${path} must not redirect`,
     );
   }
 
-  // Android App Links on www.harfaa.com over HTTPS must NOT redirect
   assert.equal(
     canonicalRedirectTarget({
       host: "www.harfaa.com",
@@ -119,8 +112,16 @@ test("canonicalRedirectTarget unifies www, http, and trailing slashes with 301 w
     }),
     null,
   );
+  assert.equal(
+    canonicalRedirectTarget({
+      host: "harfaa.com",
+      proto: "https",
+      pathname: "/.well-known/assetlinks.json",
+      search: "",
+    }),
+    null,
+  );
 
-  // Preview / localhost hosts must never be redirected
   assert.equal(
     canonicalRedirectTarget({ host: "localhost", proto: "http", pathname: "/captain/", search: "" }),
     null,
@@ -132,7 +133,7 @@ test("public/sitemap.xml and public/robots.txt match the exact canonical public 
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
   const expected = PUBLIC_INDEXABLE_PATHS.map((path) => `${SITE_ORIGIN}${path}`);
   assert.deepEqual(locs, expected);
-  assert.doesNotMatch(sitemap, /www\.harfaa\.com/);
+  assert.match(sitemap, /www\.harfaa\.com/);
   assert.doesNotMatch(sitemap, /\/(owner|profile|wallet|requests|chats|saved|settings|pay|review)\b/);
 
   const robots = readFileSync(new URL("../../public/robots.txt", import.meta.url), "utf8");
@@ -141,7 +142,7 @@ test("public/sitemap.xml and public/robots.txt match the exact canonical public 
   assert.match(robots, /^Disallow: \/owner$/m);
   assert.match(robots, /^Disallow: \/review$/m);
   assert.match(robots, /^Disallow: \/pay\/$/m);
-  assert.match(robots, /^Sitemap: https:\/\/harfaa\.com\/sitemap\.xml$/m);
+  assert.match(robots, /^Sitemap: https:\/\/www\.harfaa\.com\/sitemap\.xml$/m);
   // Public pages must never be disallowed
   assert.doesNotMatch(robots, /^Disallow: \/(captain|privacy|terms|refund)\b/m);
 });

@@ -704,9 +704,9 @@ export const ownerBrief = createServerFn({ method: "POST" })
       },
       plant: {
         domain: "harfaa.com",
-        customer: "https://harfaa.com",
-        captain: "https://harfaa.com/captain",
-        owner: "https://harfaa.com/owner",
+        customer: "https://www.harfaa.com",
+        captain: "https://www.harfaa.com/captain",
+        owner: "https://www.harfaa.com/owner",
         vercel: process.env.VERCEL === "1",
         env: process.env.VERCEL_ENV === "production" ? "إنتاج" : process.env.VERCEL_ENV === "preview" ? "معاينة فيرسل" : process.env.VERCEL ? "تطوير" : "هذه المعاينة ليست سيرفر فيرسل",
         region: process.env.VERCEL_REGION || "غير ظاهرة",
