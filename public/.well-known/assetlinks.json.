@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.harfaa.www.twa",
+        "sha256_cert_fingerprints": ["8D:AE:1D:D5:DE:BA:10:FC:62:35:6B:B9:AC:EF:1A:00:D2:CF:D2:19:42:09:2C:1B:01:3F:BC:91:EC:E7:97:B7"]
+      }
+    }]
