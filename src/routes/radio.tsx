@@ -6,8 +6,8 @@ export const Route = createFileRoute("/radio")({
   component: RadioPage,
   head: () => ({
     meta: [
-      { title: "إذاعة حرفة" },
-      { name: "description", content: "إذاعة حرفة للاختبار الداخلي: قرآن موثّق المصدر، وقنوات بانتظار الاعتماد." },
+      { title: "مكتبة حرفة الصوتية" },
+      { name: "description", content: "مكتبة حرفة الصوتية: تسجيلات يعتمدها المالك، إلى جانب الراديو الحي." },
       { name: "robots", content: HARFAA_RADIO_ENABLED ? "noindex, nofollow" : "noindex, nofollow" },
     ],
   }),

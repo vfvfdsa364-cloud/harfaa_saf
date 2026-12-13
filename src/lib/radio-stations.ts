@@ -77,6 +77,48 @@ export const RADIO_STATIONS = [
     city: "العراق",
     url: "https://usa13.fastcast4u.com/proxy/mradio02?mp=/1",
   },
+  {
+    id: "darussalam",
+    name: "إذاعة دار السلام",
+    freq: "91.1",
+    city: "بغداد",
+    url: "https://streams.radio.co/s0975ec186/listen",
+  },
+  {
+    id: "shafaq",
+    name: "راديو شفق",
+    freq: "مباشر",
+    city: "العراق",
+    url: "https://radio.shafaq.com/radio",
+  },
+  {
+    id: "bilad",
+    name: "راديو البلاد",
+    freq: "مباشر",
+    city: "العراق",
+    url: "https://streamer.radio.co/sb38bf6e66/listen",
+  },
+  {
+    id: "quran-cairo",
+    name: "إذاعة القرآن من القاهرة",
+    freq: "قرآن",
+    city: "عربي",
+    url: "https://radio.xecod.com/station/quran-cairo",
+  },
+  {
+    id: "fip",
+    name: "إف آي بي",
+    freq: "عالمي",
+    city: "فرنسا",
+    url: "https://icecast.radiofrance.fr/fip-midfi.mp3",
+  },
+  {
+    id: "rfi",
+    name: "إذاعة فرنسا الدولية",
+    freq: "عالمي",
+    city: "البث العالمي",
+    url: "https://rfiafrique64k.ice.infomaniak.ch/rfimonde-64.mp3",
+  },
 ] as const;
 
 export type RadioStation = (typeof RADIO_STATIONS)[number];

@@ -163,7 +163,7 @@ export function pageCsp(nonce: string, scope: "page" | "pay" = "page") {
     script,
     style,
     "img-src 'self' data: blob:",
-    "media-src 'self' data: blob: https://listen.radioking.com https://streaming.shoutcast.com https://eu7.fastcast4u.com https://eu4.fastcast4u.com https://usa13.fastcast4u.com https://l3.itworkscdn.net https://montecarlodoualiya128k.ice.infomaniak.ch https://backup.qurango.net https://edge.mixlr.com",
+    "media-src 'self' data: blob: https://listen.radioking.com https://streaming.shoutcast.com https://eu7.fastcast4u.com https://eu4.fastcast4u.com https://usa13.fastcast4u.com https://l3.itworkscdn.net https://montecarlodoualiya128k.ice.infomaniak.ch https://backup.qurango.net https://edge.mixlr.com https://streams.radio.co https://streamer.radio.co https://radio.shafaq.com https://radio.xecod.com https://icecast.radiofrance.fr https://rfiafrique64k.ice.infomaniak.ch",
     "font-src 'self' data:",
     "connect-src 'self'",
     "frame-src 'self' https://embed.waze.com https://www.waze.com https://waze.com",

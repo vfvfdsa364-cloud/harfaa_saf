@@ -202,7 +202,7 @@ export function HarfaaRadioStudio() {
                   }}
                   className={cn("h-8 rounded-xl text-[11px] font-extrabold", band === "harfaa" ? "bg-[#10233d] text-white" : "bg-[#f3f6fa] text-[#10233d] ring-1 ring-line")}
                 >
-                  إذاعة حرفة
+                  مكتبة حرفة الصوتية
                 </button>
                 ) : null}
               </div>
@@ -236,7 +236,7 @@ export function HarfaaRadioStudio() {
         <div className="flex items-center justify-between">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f0c014] px-3 py-1 text-[11px] font-extrabold text-[#1c1712]">
             <Disc className={cn("size-3.5", (band === "harfaa" ? desk.playing : radio.playing) && "animate-spin")} />
-            {band === "harfaa" ? (desk.playing ? "إذاعة حرفة تبث" : "إذاعة حرفة") : radio.playing ? "يبث حتى مع خروجك" : "متوقف"}
+            {band === "harfaa" ? (desk.playing ? "المكتبة تبث" : "مكتبة حرفة الصوتية") : radio.playing ? "يبث حتى مع خروجك" : "متوقف"}
           </span>
           <span className="font-mono text-xs text-white/70">{band === "harfaa" ? "حرفة" : activeStation.freq}</span>
         </div>
@@ -258,7 +258,7 @@ export function HarfaaRadioStudio() {
             }}
             disabled={band === "harfaa" && !isPlayableChannel(channel)}
             className="flex size-12 items-center justify-center rounded-2xl bg-[#f0c014] text-[#1c1712] shadow-md transition-transform active:scale-95 disabled:opacity-40"
-            aria-label={band === "harfaa" ? (desk.playing ? "إيقاف إذاعة حرفة" : "تشغيل إذاعة حرفة") : radio.playing ? "إطفاء الراديو" : "تشغيل الراديو"}
+            aria-label={band === "harfaa" ? (desk.playing ? "إيقاف مكتبة حرفة الصوتية" : "تشغيل مكتبة حرفة الصوتية") : radio.playing ? "إطفاء الراديو" : "تشغيل الراديو"}
           >
             {(band === "harfaa" ? desk.playing : radio.playing) ? <Square className="size-5 fill-current" /> : <Play className="size-5 fill-current ms-0.5" />}
           </button>
@@ -277,7 +277,7 @@ export function HarfaaRadioStudio() {
 
       <div className="mt-4">
         <label className="block text-xs font-bold text-stone">
-          {band === "harfaa" ? "قناة إذاعة حرفة" : "اختر الإذاعة"}
+          {band === "harfaa" ? "قناة مكتبة حرفة الصوتية" : "اختر الإذاعة"}
           {band === "harfaa" ? (
             <select
               value={channel.id}

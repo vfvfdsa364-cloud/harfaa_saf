@@ -88,7 +88,7 @@ function syncSession() {
   if (typeof MediaMetadata === "function") {
     session.metadata = new MediaMetadata({
       title: channel.program,
-      artist: "إذاعة حرفة",
+      artist: "مكتبة حرفة الصوتية",
       album: channel.name,
       artwork: [{ src: `${location.origin}/icon-192.png?v=mark1`, sizes: "192x192", type: "image/png" }],
     });

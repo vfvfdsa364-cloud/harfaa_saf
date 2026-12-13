@@ -57,7 +57,7 @@ export function HarfaaRadioDesk({ embedded = false }: { embedded?: boolean }) {
   if (!HARFAA_RADIO_ENABLED) {
     const closed = (
       <div>
-        <h1 className="text-2xl font-bold text-[#10233d]">إذاعة حرفة متوقفة</h1>
+        <h1 className="text-2xl font-bold text-[#10233d]">مكتبة حرفة الصوتية متوقفة</h1>
         <p className="mt-2 text-sm leading-7 text-stone">أُوقف مفتاح الإذاعة. الطلبات والدفع والحساب لا تتأثر.</p>
       </div>
     );
@@ -69,7 +69,7 @@ export function HarfaaRadioDesk({ embedded = false }: { embedded?: boolean }) {
         {!embedded ? (
         <div>
           <p className="text-xs font-bold text-[#146c36]">HARFAA RADIO · اختبار داخلي</p>
-          <h1 className="mt-1 text-2xl font-bold text-[#10233d]">إذاعة حرفة</h1>
+          <h1 className="mt-1 text-2xl font-bold text-[#10233d]">مكتبة حرفة الصوتية</h1>
           <p className="mt-1 text-sm leading-7 text-stone">{HARFAA_RADIO_SLOGAN}</p>
         </div>
         ) : (
@@ -78,7 +78,7 @@ export function HarfaaRadioDesk({ embedded = false }: { embedded?: boolean }) {
               <Radio className="size-6 text-[#f0c014]" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold text-[#10233d]">إذاعة حرفة</h2>
+              <h2 className="text-base font-extrabold text-[#10233d]">مكتبة حرفة الصوتية</h2>
               <p className="text-xs leading-5 text-stone">{HARFAA_RADIO_SLOGAN}</p>
             </div>
           </div>

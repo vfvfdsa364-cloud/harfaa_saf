@@ -108,11 +108,11 @@ export function OwnerRadioDesk() {
   return (
     <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
       <h2 className="text-base font-extrabold">التحكم بالإذاعة</h2>
-      <p className="mt-1 text-xs leading-6 text-stone">تشغيل وإيقاف وتقديم ورجوع، ورفع تسجيل جديد يخص إذاعة حرفة.</p>
+      <p className="mt-1 text-xs leading-6 text-stone">تشغيل وإيقاف وتقديم ورجوع، ورفع تسجيل جديد يخص مكتبة حرفة الصوتية.</p>
       <audio ref={sound} preload="auto" className="hidden" />
       <div className="mt-3 grid gap-2">
         <DeskSwitch label="الإذاعة الحية" on={desk.live} onClick={() => setDesk({ ...desk, live: !desk.live })} />
-        <DeskSwitch label="إذاعة حرفة" on={desk.harfaa} onClick={() => setDesk({ ...desk, harfaa: !desk.harfaa })} />
+        <DeskSwitch label="مكتبة حرفة الصوتية" on={desk.harfaa} onClick={() => setDesk({ ...desk, harfaa: !desk.harfaa })} />
       </div>
       <label className="mt-4 block text-xs font-bold text-stone">
         القناة التي تتحكم بها
