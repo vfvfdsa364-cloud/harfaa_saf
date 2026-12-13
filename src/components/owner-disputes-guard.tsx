@@ -7,7 +7,6 @@ import {
   FileText,
   Lock,
   RefreshCw,
-  Scale,
   Settings,
   ShieldCheck,
   XCircle,
@@ -346,23 +345,18 @@ export function OwnerDisputesGuard() {
   return (
     <div className="grid gap-3">
       {/* Header */}
-      <section className="rounded-3xl bg-[#10233d] p-4 text-white ring-1 ring-white/10">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="grid size-11 place-items-center rounded-2xl bg-[#f0c014] text-[#1c1712]">
-              <Scale className="size-6" />
-            </span>
-            <div>
-              <h2 className="text-base font-extrabold">مركز حماية الحقوق والنزاعات</h2>
-              <p className="text-xs text-white/75">HARFAA_DISPUTE_GUARD · حماية مزدوجة للزبائن والكباتن والمنصة</p>
-            </div>
+      <section className="rounded-3xl bg-[#fbfaf7] p-4 text-[#10233d] ring-1 ring-[#10233d]/10">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold">مركز حماية الحقوق والنزاعات</h2>
+            <p className="mt-1 text-xs leading-5 text-[#5d738c]">اختر القسم من القائمة المنسدلة بدل الأزرار المتراصة.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={loading || !data || Boolean(exporting)}
               onClick={() => exportReport("pdf")}
-              className="flex h-10 items-center gap-1.5 rounded-xl bg-[#f0c014] px-3 text-xs font-extrabold text-[#1c1712] disabled:opacity-50"
+              className="flex h-10 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-bold text-[#10233d] ring-1 ring-[#10233d]/15 disabled:opacity-50"
             >
               <FileDown className="size-4" />
               {exporting === "pdf" ? "جارٍ التصدير…" : "تصدير تقرير PDF"}
@@ -371,7 +365,7 @@ export function OwnerDisputesGuard() {
               type="button"
               disabled={loading || !data || Boolean(exporting)}
               onClick={() => exportReport("excel")}
-              className="flex h-10 items-center gap-1.5 rounded-xl bg-[#146c36] px-3 text-xs font-extrabold text-white disabled:opacity-50"
+              className="flex h-10 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-bold text-[#10233d] ring-1 ring-[#10233d]/15 disabled:opacity-50"
             >
               <FileSpreadsheet className="size-4" />
               {exporting === "excel" ? "جارٍ التصدير…" : "تصدير تقرير Excel"}
@@ -380,38 +374,30 @@ export function OwnerDisputesGuard() {
               type="button"
               disabled={loading}
               onClick={() => void loadCenter()}
-              className="flex h-10 items-center gap-1.5 rounded-xl bg-white/15 px-3 text-xs font-bold text-white disabled:opacity-50"
+              className="flex h-10 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-bold text-[#10233d] ring-1 ring-[#10233d]/15 disabled:opacity-50"
             >
               <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
               تحديث
             </button>
           </div>
         </div>
-
-        {/* 9 Required Section Switchers */}
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {SECTIONS.map((sec) => {
-            const count = bucketCount(sec.key);
-            const active = activeSection === sec.key;
-            return (
-              <button
-                key={sec.key}
-                type="button"
-                onClick={() => setActiveSection(sec.key)}
-                className={`flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-bold transition ${
-                  active ? "bg-[#f0c014] text-[#1c1712]" : "bg-white/10 text-white hover:bg-white/20"
-                }`}
-              >
-                <span>{sec.title}</span>
-                {count > 0 && (
-                  <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${active ? "bg-[#10233d] text-white" : "bg-white/20 text-white"}`}>
-                    {num(count)}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <label className="mt-3 block text-xs font-bold text-[#5d738c]">
+          القسم
+          <select
+            value={activeSection}
+            onChange={(event) => setActiveSection(event.target.value as SectionKey)}
+            className="mt-1 h-12 w-full rounded-2xl bg-white px-3 text-sm font-bold text-[#10233d] outline-none ring-1 ring-[#10233d]/10"
+          >
+            {SECTIONS.map((sec) => {
+              const count = bucketCount(sec.key);
+              return (
+                <option key={sec.key} value={sec.key}>
+                  {sec.title}{count > 0 ? ` (${count})` : ""}
+                </option>
+              );
+            })}
+          </select>
+        </label>
       </section>
 
       {error && (

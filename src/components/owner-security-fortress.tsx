@@ -529,43 +529,30 @@ export function OwnerSecurityFortress() {
         </div>
       )}
 
-      {/* 13-Module Navigation */}
-      <nav aria-label="أقسام درع حرفة" className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4">
-        {SECTIONS.map((item) => {
-          const Icon = item.icon;
-          const active = section === item.id;
-          let count = 0;
-          if (data) {
-            if (item.id === "alerts") count = data.metrics.openAlerts;
-            if (item.id === "incidents") count = data.metrics.openIncidents;
-            if (item.id === "repairs") count = data.metrics.pendingProposals;
-            if (item.id === "suspicious") count = data.metrics.suspiciousAttempts24h;
-          }
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setSection(item.id)}
-              className={cn(
-                "flex min-h-10 items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-start text-xs font-bold ring-1 transition-colors",
-                active
-                  ? "bg-[#10233d] text-[#f0c014] ring-[#10233d]"
-                  : "bg-sand/10 text-ink ring-line hover:bg-sand/20",
-              )}
-            >
-              <span className="flex min-w-0 items-center gap-1.5">
-                <Icon className="size-3.5 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </span>
-              {count > 0 && (
-                <span className="shrink-0 rounded-md bg-copper px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
-                  {count}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
+      <label className="block text-xs font-bold text-stone">
+        أقسام درع حرفة
+        <select
+          aria-label="أقسام درع حرفة"
+          value={section}
+          onChange={(event) => setSection(event.target.value as ShieldSectionId)}
+          className="mt-1 h-12 w-full rounded-2xl bg-[#f7f5f0] px-3 text-sm font-bold text-[#10233d] outline-none ring-1 ring-[#10233d]/10"
+        >
+          {SECTIONS.map((item) => {
+            let count = 0;
+            if (data) {
+              if (item.id === "alerts") count = data.metrics.openAlerts;
+              if (item.id === "incidents") count = data.metrics.openIncidents;
+              if (item.id === "repairs") count = data.metrics.pendingProposals;
+              if (item.id === "suspicious") count = data.metrics.suspiciousAttempts24h;
+            }
+            return (
+              <option key={item.id} value={item.id}>
+                {item.label}{count > 0 ? ` (${count})` : ""}
+              </option>
+            );
+          })}
+        </select>
+      </label>
 
       {loading && !data ? (
         <div className="rounded-2xl bg-sand/10 p-6 text-center text-xs font-bold text-stone">

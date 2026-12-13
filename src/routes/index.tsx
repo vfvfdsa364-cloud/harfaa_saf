@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { BadgeCheck, MapPin, Search, ShieldCheck, Sparkles, Star, Wrench } from "lucide-react";
+import { BadgeCheck, ChevronDown, MapPin, Search, ShieldCheck, Sparkles, Star, Wrench } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { ExitMark } from "@/components/exit-mark";
 import { MakerCard } from "@/components/maker-card";
@@ -368,46 +368,40 @@ function CaptainOffer({ cityId }: { cityId: string }) {
 }
 
 function TradeDesk({ hidden, starred, onStar }: { hidden: string[]; starred: string[]; onStar: (id: string) => void }) {
-  const [openAll, setOpenAll] = useState(true);
+  const groups = tradeGroups().filter((group) => !hidden.includes(group.name));
+  const [groupName, setGroupName] = useState("");
+  const group = groups.find((item) => item.name === groupName) ?? null;
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpenAll((value) => !value)}
-        className="mb-4 flex w-full items-center gap-3 rounded-2xl bg-[#146c36] px-4 py-3 text-start text-white"
-      >
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white text-xl font-black text-[#146c36]">ح</span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-lg font-bold">كل الحِرف</span>
-          <span className="block text-xs text-white/80">{openAll ? "اضغط ثانية على الحرفة. النجمة تنقلها للخمسة في الرئيسية" : "اضغط لتفتح الشبكة، ثم اضغط باستمرار"}</span>
+    <div className="rounded-[1.4rem] bg-[#fbfaf7] p-3 text-[#10233d] ring-1 ring-white/40">
+      <label className="block text-xs font-bold text-[#5d738c]">
+        مجموعات الحِرف
+        <span className="relative mt-1 block">
+          <select
+            value={groupName}
+            onChange={(event) => setGroupName(event.target.value)}
+            className="h-12 w-full appearance-none rounded-2xl bg-white px-3 pe-10 text-sm font-bold text-[#10233d] outline-none ring-1 ring-[#10233d]/10"
+          >
+            <option value="">اختر مجموعة لعرض حرفها</option>
+            {groups.map((item) => (
+              <option key={item.name} value={item.name}>
+                {item.name} · {item.trades.length}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-[#5d738c]" />
         </span>
-        <span className="text-xs font-bold text-white/80">{captainsLabel(countAll())}</span>
-      </button>
-      {openAll && (
-      <div className="grid gap-5">
-        {tradeGroups().map((group) =>
-          hidden.includes(group.name) ? null : (
-            <div key={group.name} id={`group-${group.name}`}>
-              <h3 className="mb-2 text-sm font-bold">{group.name}</h3>
-              <div className="fluid-grid">
-                {group.trades.map((trade) => (
-                  <TradeTile key={trade.id} trade={trade} starred={starred.includes(trade.id)} onStar={() => onStar(trade.id)} />
-                ))}
-              </div>
-            </div>
-          ),
-        )}
-      </div>
+      </label>
+      <p className="mt-2 text-[11px] leading-5 text-[#5d738c]">اضغط الحرفة للطلب. استمر ضاغطاً ثانية حتى تنتقل إلى المفضلة.</p>
+      {group && (
+        <div className="fluid-grid mt-3">
+          {group.trades.map((trade) => (
+            <TradeTile key={trade.id} trade={trade} starred={starred.includes(trade.id)} onStar={() => onStar(trade.id)} />
+          ))}
+        </div>
       )}
-    </>
+    </div>
   );
-}
-
-function countAll() {
-  const live = Object.values(livePulse).reduce((sum, row) => sum + row.n, 0);
-  const local = TRADES.reduce((sum, trade) => sum + makerCount(trade.id), 0);
-  return Math.max(live, local);
 }
 
 function TradeTile({ trade, starred = false, onStar }: { trade: Trade; starred?: boolean; onStar?: () => void }) {
@@ -489,7 +483,7 @@ function TradeLink({
       <span className="relative w-full overflow-hidden rounded-2xl">
         <TradePicture id={trade.id} className={cn("harfaa-img-zoom", equal ? "h-16" : large ? "h-24" : "h-20")} />
         {count != null && count > 0 && (
-          <span className={cn("absolute top-1 start-1 z-10 flex min-w-9 items-center justify-center rounded-full px-1.5 py-0.5 text-xl font-black leading-none ring-2 ring-white", live && live.n > 0 ? "bg-[#146c36] text-white" : "bg-[#f0c014] text-[#1c1712]")}>
+          <span className="absolute top-1 start-1 z-10 rounded-full bg-white/95 px-1.5 py-0.5 text-[11px] font-bold text-[#10233d] ring-1 ring-[#10233d]/10">
             {arNum(live && live.n > 0 ? live.n : count)}
           </span>
         )}

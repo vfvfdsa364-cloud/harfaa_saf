@@ -809,11 +809,11 @@ function OwnerPage() {
             {mailRows.length === 0 ? <Empty>لا رسائل بعد.</Empty> : mailRows.map((row) => (
               <article
                 key={row.id}
-                className="rounded-2xl bg-[#10233d] px-3 py-2 text-white"
+                className="rounded-2xl bg-[#fbfaf7] px-3 py-2 text-[#10233d] ring-1 ring-[#10233d]/10"
               >
                 <p className="text-sm font-bold">{row.title}</p>
                 <p className="mt-1 text-xs leading-5">{row.body}</p>
-                <p className="mt-1 text-[11px] text-white/70" dir="ltr">{row.phone} · {when(row.at)}</p>
+                <p className="mt-1 text-[11px] text-[#5d738c]" dir="ltr">{row.phone} · {when(row.at)}</p>
               </article>
             ))}
           </div>
@@ -1017,14 +1017,22 @@ function OwnerPage() {
         </div>
       </div>
       {brief && (
-        <nav className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 gap-1 border-t border-white/10 bg-sand px-1.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
-          {NAV.map(([id, label, Icon]) => (
-            <button key={id} type="button" onClick={() => setTab(id)} className={`relative grid h-12 place-items-center rounded-xl px-0.5 text-[9.5px] font-bold leading-tight ${tab === id ? "bg-gold text-on-gold" : "text-white"}`}>
-              <Icon className="size-3.5" />
-              <span className="truncate max-w-full">{label}</span>
-              {badges[id] > 0 && <span className={`absolute end-0.5 top-0.5 grid min-w-4 place-items-center rounded-full px-1 text-[9px] text-white ${badgeTone(id)}`}>{badges[id]}</span>}
-            </button>
-          ))}
+        <nav className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-[#10233d]/10 bg-[#f6f3ee] px-3 pt-2 pb-[max(0.55rem,env(safe-area-inset-bottom))] lg:hidden">
+          <label className="block text-[11px] font-bold text-[#5d738c]">
+            أنظمة اللوحة
+            <select
+              value={tab}
+              onChange={(event) => setTab(event.target.value)}
+              className="mt-1 h-12 w-full rounded-2xl bg-white px-3 text-sm font-bold text-[#10233d] outline-none ring-1 ring-[#10233d]/10"
+            >
+              {NAV.map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}{badges[id] > 0 ? ` (${badges[id]})` : ""}
+                </option>
+              ))}
+              <option value="activity">سجل النشاط</option>
+            </select>
+          </label>
         </nav>
       )}
       {selected && (
@@ -1223,12 +1231,12 @@ function Nav({ tab, badges, tone, onPick }) {
   return (
     <div className="mt-5 grid gap-1">
       {NAV.map(([id, label, Icon]) => (
-        <button key={id} type="button" onClick={() => onPick(id)} className={`flex h-11 items-center justify-between rounded-2xl px-3 text-sm font-bold ${tab === id ? "bg-gold text-on-gold" : "text-white hover:bg-white/10"}`}>
+        <button key={id} type="button" onClick={() => onPick(id)} className={`flex h-11 items-center justify-between rounded-2xl px-3 text-sm font-bold ${tab === id ? "bg-white/15 text-white ring-1 ring-white/25" : "text-white/80 hover:bg-white/10"}`}>
           <span className="flex items-center gap-2"><Icon className="size-4" />{label}</span>
           {badges[id] > 0 && <span className={`rounded-full px-2 text-[11px] text-white ${tone(id)}`}>{badges[id]}</span>}
         </button>
       ))}
-      <button type="button" onClick={() => onPick("activity")} className={`mt-2 h-11 rounded-2xl px-3 text-start text-sm font-bold ${tab === "activity" ? "bg-gold text-on-gold" : "text-white/70"}`}>سجل النشاط</button>
+      <button type="button" onClick={() => onPick("activity")} className={`mt-2 h-11 rounded-2xl px-3 text-start text-sm font-bold ${tab === "activity" ? "bg-white/15 text-white ring-1 ring-white/25" : "text-white/70"}`}>سجل النشاط</button>
     </div>
   );
 }

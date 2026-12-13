@@ -21,26 +21,26 @@ type QueueFilter = "attention" | "submitted" | "blocked" | "team" | "all";
 
 function phaseBadge(item: OwnerOfficialIdItem) {
   if (item.phase === "COMPLETED" && item.status === "approved") {
-    return { label: "معتمد رسمياً ✓", cls: "bg-[#146c36] text-white" };
+    return { label: "معتمد رسمياً", cls: "bg-[#e8f5ee] text-[#146c36] ring-1 ring-[#146c36]/20" };
   }
   if (item.status === "submitted") {
-    return { label: "مرفوع للمراجعة", cls: "bg-[#f0c014] text-[#10233d]" };
+    return { label: "مرفوع للمراجعة", cls: "bg-[#f7f1e4] text-[#6e4a02] ring-1 ring-[#c89612]/30" };
   }
   if (item.phase === "TEAM_ALLOWED") {
-    return { label: "مسموح من فريق حرفة ✓", cls: "bg-[#123a66] text-white" };
+    return { label: "مسموح من الفريق", cls: "bg-[#eef3f8] text-[#123a66] ring-1 ring-[#123a66]/20" };
   }
   if (item.phase === "CAPTAIN_ID_REQUIRED") {
-    return { label: "كابتن — مطلوب الرقم الوطني", cls: "bg-[#9f1d1d] text-white" };
+    return { label: "مطلوب الرقم الوطني", cls: "bg-[#fdecec] text-[#9f1d1d] ring-1 ring-[#9f1d1d]/20" };
   }
   if (item.phase === "BLOCKED_EXPIRED") {
-    return { label: "موقوف — مطلوب الرقم الوطني", cls: "bg-[#9f1d1d] text-white" };
+    return { label: "موقوف — مطلوب الرقم", cls: "bg-[#fdecec] text-[#9f1d1d] ring-1 ring-[#9f1d1d]/20" };
   }
   if (item.phase === "FOREIGN_EXEMPT") {
-    return { label: "إقامة أجنبية معتمدة", cls: "bg-[#146c36] text-white" };
+    return { label: "إقامة أجنبية معتمدة", cls: "bg-[#e8f5ee] text-[#146c36] ring-1 ring-[#146c36]/20" };
   }
   return {
     label: `قيد المتابعة (${formatGraceRemainingArabic(item.remainingMs)})`,
-    cls: "bg-[#fff4d4] text-[#5a3d00] ring-1 ring-[#c89612]/50",
+    cls: "bg-[#f7f1e4] text-[#6e4a02] ring-1 ring-[#c89612]/30",
   };
 }
 
@@ -146,7 +146,7 @@ export function OwnerOfficialIdQueue({
     <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-[#10233d] text-[#f0c014]">
+          <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-[#eef2f6] text-[#10233d]">
             <IdCard className="size-5" />
           </span>
           <div>
@@ -169,32 +169,26 @@ export function OwnerOfficialIdQueue({
         </button>
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {([
-          ["attention", "تحتاج متابعة", counts.attention],
-          ["submitted", "مرفوعة للمراجعة", counts.submitted],
-          ["blocked", "بانتظار الرقم الوطني", counts.blocked],
-          ["team", "سماح الفريق", counts.team],
-          ["all", "الكل", counts.all],
-        ] as Array<[QueueFilter, string, number]>).map(([key, label, cnt]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setFilter(key)}
-            className={cn(
-              "inline-flex h-8 items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold ring-1 transition",
-              filter === key
-                ? "bg-[#123a66] text-white ring-[#123a66]"
-                : "bg-sand/40 text-ink ring-line",
-            )}
-          >
-            <span>{label}</span>
-            <span className="rounded-full bg-black/15 px-1.5 py-0.5 text-[10px] tabular-nums">
-              {cnt}
-            </span>
-          </button>
-        ))}
-      </div>
+      <label className="mt-3 block text-xs font-bold text-stone">
+        عرض السجلات
+        <select
+          value={filter}
+          onChange={(event) => setFilter(event.target.value as QueueFilter)}
+          className="mt-1 h-12 w-full rounded-2xl bg-[#f7f5f0] px-3 text-sm font-bold text-[#10233d] outline-none ring-1 ring-[#10233d]/10"
+        >
+          {([
+            ["attention", "تحتاج متابعة", counts.attention],
+            ["submitted", "مرفوعة للمراجعة", counts.submitted],
+            ["blocked", "بانتظار الرقم الوطني", counts.blocked],
+            ["team", "سماح الفريق", counts.team],
+            ["all", "الكل", counts.all],
+          ] as Array<[QueueFilter, string, number]>).map(([key, label, cnt]) => (
+            <option key={key} value={key}>
+              {label} ({cnt})
+            </option>
+          ))}
+        </select>
+      </label>
 
       {error && (
         <p role="alert" className="mt-3 rounded-2xl bg-[#9f1d1d] px-3 py-2 text-xs font-bold text-white">

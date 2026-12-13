@@ -121,13 +121,18 @@ export function OwnerIdentityDesk() {
     <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
       <h2 className="text-sm font-bold">ملفات الهوية والرموز</h2>
       <p className="mt-1 text-xs leading-5 text-stone">الرقم الوطني لا يظهر في القائمة. فتحه يُسجَّل باسم المالك. المطابقة لا تستخدمه.</p>
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {FILTERS.map((item) => (
-          <button key={item.id} type="button" onClick={() => setFilter(item.id)} className={filter === item.id ? "h-8 rounded-full bg-ink px-3 text-xs font-bold text-paper" : "h-8 rounded-full bg-sand/40 px-3 text-xs font-bold ring-1 ring-line"}>
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <label className="mt-3 block text-xs font-bold text-stone">
+        حالة الملفات
+        <select
+          value={filter}
+          onChange={(event) => setFilter(event.target.value as DeskFilter)}
+          className="mt-1 h-12 w-full rounded-2xl bg-[#f7f5f0] px-3 text-sm font-bold text-[#10233d] outline-none ring-1 ring-[#10233d]/10"
+        >
+          {FILTERS.map((item) => (
+            <option key={item.id} value={item.id}>{item.label}</option>
+          ))}
+        </select>
+      </label>
       {conflicts.length > 0 && (
         <div className="mt-3 rounded-2xl bg-sand/40 p-3 text-xs ring-1 ring-line">
           <p className="font-bold">تعارض أرقام وطنية — لم يُحذف أي سجل</p>

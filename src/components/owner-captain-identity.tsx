@@ -20,10 +20,10 @@ const FILTERS: Array<{ id: FilterKey; label: string }> = [
 ];
 
 function badgeOf(status: CaptainIdentityRecord["status"]) {
-  if (status === "AUTO_APPROVED") return { text: "مقبولة تلقائياً", cls: "bg-[#146c36] text-white" };
-  if (status === "APPROVED") return { text: "موافقة نهائية ✓", cls: "bg-[#146c36] text-white" };
-  if (status === "REJECTED") return { text: "مرفوضة", cls: "bg-[#9f1d1d] text-white" };
-  return { text: "تحتاج فحص وموافقة نهائية", cls: "bg-[#C89612] text-[#10233d]" };
+  if (status === "AUTO_APPROVED") return { text: "مقبولة تلقائياً", cls: "bg-[#e8f5ee] text-[#146c36] ring-1 ring-[#146c36]/20" };
+  if (status === "APPROVED") return { text: "موافقة نهائية", cls: "bg-[#e8f5ee] text-[#146c36] ring-1 ring-[#146c36]/20" };
+  if (status === "REJECTED") return { text: "مرفوضة", cls: "bg-[#fdecec] text-[#9f1d1d] ring-1 ring-[#9f1d1d]/20" };
+  return { text: "تحتاج فحصاً", cls: "bg-[#f7f1e4] text-[#6e4a02] ring-1 ring-[#c89612]/30" };
 }
 
 export function OwnerCaptainIdentityQueue() {
@@ -125,26 +125,20 @@ export function OwnerCaptainIdentityQueue() {
         </button>
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {FILTERS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setFilter(item.id)}
-            className={cn(
-              "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-bold",
-              filter === item.id
-                ? "bg-[#123a66] text-white"
-                : "bg-sand/70 text-ink ring-1 ring-line",
-            )}
-          >
-            <span>{item.label}</span>
-            <span className="rounded-full bg-black/15 px-1.5 text-[10px]">
-              {counts[item.id]}
-            </span>
-          </button>
-        ))}
-      </div>
+      <label className="mt-3 block text-xs font-bold text-stone">
+        عرض الاستمارات
+        <select
+          value={filter}
+          onChange={(event) => setFilter(event.target.value as FilterKey)}
+          className="mt-1 h-12 w-full rounded-2xl bg-[#f7f5f0] px-3 text-sm font-bold text-[#10233d] outline-none ring-1 ring-[#10233d]/10"
+        >
+          {FILTERS.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.label} ({counts[item.id]})
+            </option>
+          ))}
+        </select>
+      </label>
 
       {statusMsg && (
         <p className="mt-3 rounded-xl bg-[#146c36]/10 px-3 py-2 text-xs font-bold text-[#146c36]">
@@ -164,9 +158,10 @@ export function OwnerCaptainIdentityQueue() {
             return (
               <article
                 key={row.phone}
-                className="rounded-2xl bg-sand/40 p-3.5 ring-1 ring-line"
+                className="overflow-hidden rounded-2xl bg-white ring-1 ring-[#10233d]/10"
               >
-                <div className="flex items-start justify-between gap-2">
+                <details className="group">
+                <summary className="flex cursor-pointer list-none items-start justify-between gap-2 p-3.5 [&::-webkit-details-marker]:hidden">
                   <div className="flex items-center gap-2.5 min-w-0">
                     {row.photo?.startsWith("data:image/") ? (
                       <img
@@ -184,10 +179,14 @@ export function OwnerCaptainIdentityQueue() {
                       </p>
                     </div>
                   </div>
-                  <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold", badge.cls)}>
-                    {badge.text}
+                  <span className="flex shrink-0 items-center gap-2">
+                    <span className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold", badge.cls)}>
+                      {badge.text}
+                    </span>
+                    <span className="text-[#5d738c] transition group-open:rotate-180">▾</span>
                   </span>
-                </div>
+                </summary>
+                <div className="border-t border-[#10233d]/8 px-3.5 pb-3.5">
 
                 <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-xs">
                   <p className="rounded-xl bg-[#10233d]/5 px-2.5 py-1.5 ring-1 ring-[#123a66]/20">
@@ -302,6 +301,8 @@ export function OwnerCaptainIdentityQueue() {
                     </button>
                   </div>
                 </div>
+                </div>
+                </details>
               </article>
             );
           })

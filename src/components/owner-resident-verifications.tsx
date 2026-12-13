@@ -170,7 +170,7 @@ export function OwnerResidentVerifications({
       <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="grid size-10 place-items-center rounded-2xl bg-[#10233d] text-[#f0c014]">
+            <span className="grid size-10 place-items-center rounded-2xl bg-[#eef2f6] text-[#10233d]">
               <UserCheck className="size-5" />
             </span>
             <div>
@@ -191,30 +191,25 @@ export function OwnerResidentVerifications({
           </button>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-2">
-          {([
-            ["pending", "قيد المراجعة", counts.pending],
-            ["approved", "مقبولون", counts.approved],
-            ["rejected", "مرفوضون", counts.rejected],
-            ["all", "الكل", counts.all],
-          ] as Array<[FilterStatus, string, number]>).map(([key, label, count]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setFilter(key)}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-bold ring-1 transition ${
-                filter === key
-                  ? "bg-[#123a66] text-white ring-[#123a66]"
-                  : "bg-sand/40 text-ink ring-line"
-              }`}
-            >
-              <span>{label}</span>
-              <span className="rounded-full bg-black/15 px-1.5 py-0.5 text-[11px] tabular-nums">
-                {num(count)}
-              </span>
-            </button>
-          ))}
-        </div>
+        <label className="mt-3 block text-xs font-bold text-stone">
+          عرض الطلبات
+          <select
+            value={filter}
+            onChange={(event) => setFilter(event.target.value as FilterStatus)}
+            className="mt-1 h-12 w-full rounded-2xl bg-[#f7f5f0] px-3 text-sm font-bold text-[#10233d] outline-none ring-1 ring-[#10233d]/10"
+          >
+            {([
+              ["pending", "قيد المراجعة", counts.pending],
+              ["approved", "مقبولون", counts.approved],
+              ["rejected", "مرفوضون", counts.rejected],
+              ["all", "الكل", counts.all],
+            ] as Array<[FilterStatus, string, number]>).map(([key, label, count]) => (
+              <option key={key} value={key}>
+                {label} ({num(count)})
+              </option>
+            ))}
+          </select>
+        </label>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-sand/50 p-3 ring-1 ring-line">
           <div className="flex items-start gap-2.5">

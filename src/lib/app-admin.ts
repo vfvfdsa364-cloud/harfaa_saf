@@ -7,10 +7,11 @@ export const TRIAL_UNTIL_NOTE = "كل مطالبة عن العمل تُوجَّ�
 export const TRIAL_FREE = false;
 declare const __HARFAA_BUILD_ID__: string | undefined;
 
-export const APP_VERSION = "1.4.56";
+export const APP_VERSION = "1.4.57";
 export const APP_BUILD_ID = typeof __HARFAA_BUILD_ID__ === "string" && __HARFAA_BUILD_ID__ ? __HARFAA_BUILD_ID__ : APP_VERSION;
 
 export const APP_RELEASES = [
+  { version: "1.4.57", note: "القوائم الطويلة صارت منسدلة، وألوانها أهدأ في الرئيسية ولوحة التحكم." },
   { version: "1.4.56", note: "رنات الطلبات صارت تُعزَف حسب الاختيار، والراديو يبث محطات حية." },
   { version: "1.4.55", note: "ملفات الهوية برموز ثابتة. الرقم الوطني للكابتن فقط، ويُفتح من المالك مع سجل، ولا يُستخدم في المطابقة." },
   { version: "1.4.54", note: "سحب المالك صار من أرباح العمولة فقط. أرصدة الكباتن والزبائن للاطلاع وغير قابلة للسحب." },
