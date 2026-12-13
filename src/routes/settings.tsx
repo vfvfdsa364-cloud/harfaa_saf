@@ -16,7 +16,7 @@ import { useApp, type Lang, type ThemeMode } from "@/lib/store";
 import { captainDeviceKey, deviceKey, forgetEdition } from "@/lib/device-key";
 import { checkSessionStatus, lockAccount, signOutAccount } from "@/lib/access";
 import { listNotices } from "@/lib/notices";
-import { primeAudio, stopAlarm } from "@/lib/chime";
+import { previewOrderRingtone, primeAudio, stopAlarm } from "@/lib/chime";
 import { buildNewOrderFx, buildStatusUpdateFx, emitOrderFx, resetOrderFxDedupe } from "@/lib/order-fx";
 import { dailyGuide } from "@/lib/guides";
 import { AppMark } from "@/lib/brand";
@@ -201,7 +201,9 @@ function SettingsPage() {
               key={tone.id}
               onClick={() => {
                 setRingtone(tone.id);
-                void primeAudio();
+                void primeAudio().then(() => {
+                  if (!useApp.getState().sounds) previewOrderRingtone();
+                });
                 navigator.vibrate?.([300, 150, 300, 150, 500]);
                 resetOrderFxDedupe();
                 emitOrderFx(

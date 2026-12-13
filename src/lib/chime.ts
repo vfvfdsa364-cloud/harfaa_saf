@@ -1,4 +1,5 @@
 import { useApp } from "@/lib/store";
+import { ringtoneHits, ringtoneVibe } from "@/lib/order-ringtones";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -58,6 +59,14 @@ function playNotes(current: AudioContext, notes: number[], gap: number, peak: nu
   notes.forEach((freq, i) => bell(current, master!, t + i * gap, freq, peak, dur));
 }
 
+function playHits(current: AudioContext, isSubOrder: boolean) {
+  if (!master) return;
+  const t = current.currentTime;
+  for (const hit of ringtoneHits(useApp.getState().ringtone, isSubOrder)) {
+    bell(current, master, t + hit.at, hit.f, hit.peak, hit.dur);
+  }
+}
+
 export function playBlip(ms = 200) {
   try {
     const current = alarmAudio();
@@ -112,13 +121,9 @@ export function playIncoming() {
     if (!current) return;
     const run = () => {
       if (current.state !== "running" || !master) return;
-      const t = current.currentTime;
-      bell(current, master, t, 523.25, 0.16, 0.55);
-      bell(current, master, t + 0.12, 659.25, 0.14, 0.7);
-      bell(current, master, t + 0.42, 783.99, 0.18, 0.85);
-      bell(current, master, t + 0.7, 659.25, 0.12, 0.6);
+      playHits(current, false);
       if (useApp.getState().vibrate && typeof navigator !== "undefined" && navigator.vibrate) {
-        navigator.vibrate([70, 50, 70, 50, 140]);
+        navigator.vibrate(ringtoneVibe(useApp.getState().ringtone, false));
       }
     };
     if (current.state === "running") run();
@@ -220,28 +225,30 @@ export type OrderSoundPhase =
 export function playNewOrderFanfare(isSubOrder = false) {
   try {
     if (useApp.getState().vibrate && typeof navigator !== "undefined" && navigator.vibrate) {
-      navigator.vibrate(isSubOrder ? [75, 45, 75, 65, 170] : [95, 50, 95, 50, 185]);
+      navigator.vibrate(ringtoneVibe(useApp.getState().ringtone, isSubOrder));
     }
     if (!useApp.getState().sounds) return;
     const current = alarmAudio();
     if (!current) return;
     const run = () => {
       if (current.state !== "running" || !master) return;
-      const t = current.currentTime;
-      if (isSubOrder) {
-        // بصمة صوتية للطلب الفرعي: نبضة تثبيت مزدوجة تليها نغمة صاعدة مشرقة (D major)
-        bell(current, master, t, 587.33, 0.2, 0.22);
-        bell(current, master, t + 0.1, 739.99, 0.22, 0.26);
-        bell(current, master, t + 0.24, 880, 0.25, 0.34);
-        bell(current, master, t + 0.38, 1174.66, 0.26, 0.62);
-      } else {
-        // بصمة صوتية لطلب جديد عاجل: تآلف دافئ صاعد (C major bell fanfare)
-        bell(current, master, t, 523.25, 0.22, 0.36);
-        bell(current, master, t + 0.11, 659.25, 0.24, 0.42);
-        bell(current, master, t + 0.23, 783.99, 0.26, 0.5);
-        bell(current, master, t + 0.37, 1046.5, 0.28, 0.72);
-        bell(current, master, t + 0.37, 523.25, 0.12, 0.68);
-      }
+      playHits(current, isSubOrder);
+    };
+    if (current.state === "running") run();
+    else void current.resume().then(run);
+  } catch {
+    /* الصوت اختياري */
+  }
+}
+
+/** معاينة رنة الاستوديو حتى لو مفتاح الأصوات مغلق، كي يسمع المستخدم الفرق قبل التفعيل. */
+export function previewOrderRingtone() {
+  try {
+    const current = alarmAudio();
+    if (!current) return;
+    const run = () => {
+      if (current.state !== "running" || !master) return;
+      playHits(current, false);
     };
     if (current.state === "running") run();
     else void current.resume().then(run);
