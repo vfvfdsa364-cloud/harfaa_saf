@@ -1,6 +1,8 @@
 import { stopRadio } from "@/lib/radio-player";
 import { HARFAA_RADIO_ENABLED } from "@/lib/harfaa-radio/flag";
 import { channelById, isPlayableChannel, nextReconnectDelay, type HarfaaChannel } from "@/lib/harfaa-radio/channels";
+import { getRadioPolicy } from "@/lib/harfaa-radio/policy";
+import { readRadioClip } from "@/lib/radio-desk";
 
 export type DeskSnap = {
   channelId: string;
@@ -213,7 +215,7 @@ export function selectDesk(channelId: string): Promise<void> {
       /* تجاهل */
     }
   }
-  const pending = !isPlayableChannel(channel);
+  const pending = !isPlayableChannel(channel) && !getRadioPolicy().clips.includes(channel.id);
   setSnap({
     channelId: channel.id,
     playing: false,
@@ -224,12 +226,45 @@ export function selectDesk(channelId: string): Promise<void> {
   return Promise.resolve();
 }
 
+const clipUrls = new Map<string, string>();
+
+function bytesOf(audio: string) {
+  const raw = atob(audio);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+async function sourceFor(channelId: string, streamUrl?: string) {
+  if (getRadioPolicy().clips.includes(channelId)) {
+    const cached = clipUrls.get(channelId);
+    if (cached) return cached;
+    const row = await readRadioClip({ data: { channelId } });
+    if (row.audio) {
+      const url = URL.createObjectURL(new Blob([bytesOf(row.audio)], { type: row.mime || "audio/mpeg" }));
+      clipUrls.set(channelId, url);
+      return url;
+    }
+  }
+  return streamUrl && streamUrl.startsWith("https://") ? streamUrl : "";
+}
+
+export function seekDesk(seconds: number) {
+  const el = audio;
+  if (!el || !Number.isFinite(el.duration) || el.duration === Infinity) return false;
+  el.currentTime = Math.max(0, Math.min(el.duration, el.currentTime + seconds));
+  return true;
+}
+
+export function canSeekDesk() {
+  const el = audio;
+  return Boolean(el && Number.isFinite(el.duration) && el.duration !== Infinity && el.duration > 0);
+}
 export function startDesk(channelId = snap.channelId): Promise<void> {
   if (!HARFAA_RADIO_ENABLED) return Promise.resolve();
   const channel = channelById(channelId);
-  if (!isPlayableChannel(channel)) {
-    return selectDesk(channel.id);
-  }
+  const clip = getRadioPolicy().clips.includes(channel.id);
+  if (!clip && !isPlayableChannel(channel)) return selectDesk(channel.id);
   const el = ensureAudio();
   userStop = false;
   wantPlay = true;
@@ -243,15 +278,22 @@ export function startDesk(channelId = snap.channelId): Promise<void> {
   } catch {
     /* الاستوديو القديم اختياري */
   }
-  if (el.src !== channel.streamUrl) {
-    el.pause();
-    el.src = channel.streamUrl!;
-  }
-  el.volume = snap.volume / 100;
   setSnap({ channelId: channel.id, error: "", reconnecting: false });
-  return el.play().then(() => {
+  return sourceFor(channel.id, channel.streamUrl).then((url) => {
     if (mine !== token) return;
-    setSnap({ playing: true, paused: false, channelId: channel.id, error: "", reconnecting: false });
+    if (!url) {
+      setSnap({ playing: false, error: "القناة معتمدة، ولا يوجد لها تسجيل صوتي بعد." });
+      return;
+    }
+    if (el.src !== url) {
+      el.pause();
+      el.src = url;
+    }
+    el.volume = snap.volume / 100;
+    return el.play().then(() => {
+      if (mine !== token) return;
+      setSnap({ playing: true, paused: false, channelId: channel.id, error: "", reconnecting: false });
+    });
   }).catch(() => {
     if (mine !== token) return;
     wantPlay = false;

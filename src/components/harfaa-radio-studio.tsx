@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 import { HARFAA_CHANNELS, isPlayableChannel } from "@/lib/harfaa-radio/channels";
 import { HARFAA_RADIO_ENABLED } from "@/lib/harfaa-radio/flag";
 import { getRadioPolicy, subscribeRadioPolicy } from "@/lib/harfaa-radio/policy";
-import { deskChannel, getDesk, pauseDesk, selectDesk, setDeskOutput, setDeskVolume, startDesk, stopDesk, subscribeDesk } from "@/lib/harfaa-radio/player";
+import { deskChannel, getDesk, pauseDesk, seekDesk, selectDesk, setDeskOutput, setDeskVolume, startDesk, stopDesk, subscribeDesk } from "@/lib/harfaa-radio/player";
 import { RADIO_STATIONS } from "@/lib/radio-stations";
 import { getRadio, radioAnalyser, radioStation, selectRadio, setRadioMix, setRadioOutput, stopRadio, subscribeRadio, toggleRadio } from "@/lib/radio-player";
 
@@ -82,6 +82,19 @@ export function HarfaaRadioStudio() {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
   }, [radio.playing]);
+
+  function nudge(dir: number) {
+    if (band === "harfaa") {
+      if (seekDesk(dir * 10)) return;
+      const index = channels.findIndex((item) => item.id === channel.id);
+      const next = channels[index + dir];
+      if (next) void selectDesk(next.id);
+      return;
+    }
+    const index = RADIO_STATIONS.findIndex((item) => item.id === activeStation.id);
+    const next = RADIO_STATIONS[index + dir];
+    if (next) void selectRadio(next.id);
+  }
 
   async function handleBluetoothPair() {
     if (bluetoothConnected) {
@@ -280,6 +293,11 @@ export function HarfaaRadioStudio() {
           </select>
           )}
         </label>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          <button type="button" onClick={() => nudge(-1)} className="h-10 rounded-xl bg-[#f3f6fa] text-xs font-extrabold text-[#10233d] ring-1 ring-line">رجوع</button>
+          <button type="button" onClick={() => { if (band === "harfaa") stopDesk(); else stopRadio(); }} className="h-10 rounded-xl bg-[#10233d] text-xs font-extrabold text-white">إيقاف</button>
+          <button type="button" onClick={() => nudge(1)} className="h-10 rounded-xl bg-[#f3f6fa] text-xs font-extrabold text-[#10233d] ring-1 ring-line">تقديم</button>
+        </div>
         <p className="mt-2 text-[11px] leading-5 text-stone">
           التنقل داخل حرفة، أو تصفح الهاتف واللابتوب، لا يطفئ البث. الإطفاء من هنا أو من الشريط أسفل الشاشة. إغلاق التطبيق من قائمة التطبيقات يوقفه لأن الجهاز يغلق الصفحة.
         </p>
