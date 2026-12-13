@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { BellRing, CheckCircle2, MapPin, Navigation, Sparkles, Volume2, Wrench, X, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { tradeById } from "@/data/catalog";
-import { playNewOrderFanfare, playSubOrderStatusSound, primeAudio } from "@/lib/chime";
+import { playNewOrderFanfare, playSubOrderStatusSound, primeAudio, stopOrderRing } from "@/lib/chime";
 import { cn } from "@/lib/cn";
 import {
   buildNewOrderFx,
@@ -100,8 +100,10 @@ function FxIcon({ event }: { event: OrderFxEvent }) {
 
 export function playFxAudio(event: OrderFxEvent) {
   if (event.kind === "new_order" || event.kind === "new_sub_order") {
-    if (event.phase === "new") playNewOrderFanfare(event.isSubOrder);
-    else playSubOrderStatusSound("sent");
+    if (event.phase === "new") {
+      const picking = (event.orderId || "").startsWith("tone-");
+      playNewOrderFanfare(event.isSubOrder, !picking);
+    } else playSubOrderStatusSound("sent");
     return;
   }
   playSubOrderStatusSound(event.phase);
@@ -344,7 +346,10 @@ export function OrderFxOverlay() {
               <button
                 type="button"
                 aria-label="إغلاق التنبيه"
-                onClick={() => setActive(null)}
+                onClick={() => {
+                  setActive(null);
+                  if ((active.orderId || "").startsWith("demo-") || (active.orderId || "").startsWith("tone-")) stopOrderRing();
+                }}
                 className="flex size-10 items-center justify-center rounded-xl bg-white/15 text-current transition active:scale-95"
               >
                 <X className="size-4" />
@@ -359,6 +364,7 @@ export function OrderFxOverlay() {
                 onClick={() => {
                   const dest = active.targetRoute;
                   setActive(null);
+                  stopOrderRing();
                   if (dest) void navigate({ to: dest });
                 }}
                 className={cn("harfaa-tap inline-flex h-9 items-center rounded-xl px-3.5 text-xs font-bold whitespace-nowrap", styles.cta)}
@@ -367,10 +373,6 @@ export function OrderFxOverlay() {
               </button>
             </div>
           )}
-
-          <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-white/15" aria-hidden="true">
-            <div key={`bar-${pulseKey}`} className={cn("harfaa-fx-progress h-full w-full rounded-full", styles.bar)} />
-          </div>
         </div>
       </div>
     </>

@@ -5,7 +5,7 @@ import { CaptainActivePanel } from "@/captain/job";
 import { CompactNote, PriceChoice, saveRevealedOffer } from "@/components/match-desk";
 import { FxWaveBars } from "@/components/order-fx-overlay";
 import { tradeById } from "@/data/catalog";
-import { playNewOrderFanfare, primeAudio } from "@/lib/chime";
+import { playNewOrderFanfare, primeAudio, stopOrderRing } from "@/lib/chime";
 import { captainDeviceKey, deviceKey } from "@/lib/device-key";
 import { iqd } from "@/lib/format";
 import { distanceLabel } from "@/lib/geo";
@@ -114,7 +114,7 @@ export function CaptainAlarm({ active }: { active: boolean }) {
           quote: offer.quote,
         }),
       );
-      if (!emitted && useApp.getState().sounds) playNewOrderFanfare(isSubOffer);
+      if (!emitted && useApp.getState().sounds) playNewOrderFanfare(isSubOffer, true);
       const tag = `harfaa-jump-${offer.id.replace(/[^a-z0-9-]/gi, "").slice(0, 24)}`;
       void showJobNotice(
         isSubOffer ? "⚡ طلب فرعي جديد على موقعك" : "⚡ طلب زبون عاجل على موقعك",
@@ -164,6 +164,17 @@ export function CaptainAlarm({ active }: { active: boolean }) {
     };
   }, [active, phone]);
 
+  const hadOffer = useRef(false);
+  useEffect(() => {
+    if (liveOffer) {
+      hadOffer.current = true;
+      return;
+    }
+    if (!hadOffer.current) return;
+    hadOffer.current = false;
+    stopOrderRing();
+  }, [liveOffer]);
+
   if (!active) return null;
 
   const showOfferModal = Boolean(liveOffer && liveOffer.id !== dismissedId && !popupJob);
@@ -172,6 +183,7 @@ export function CaptainAlarm({ active }: { active: boolean }) {
 
   async function handleOfferAction(action: "agree" | "counter" | "decline", amount?: number) {
     if (!liveOffer || busy) return;
+    stopOrderRing();
     setBusy(true);
     setError("");
     try {
@@ -302,7 +314,7 @@ export function CaptainAlarm({ active }: { active: boolean }) {
                       onClick={() => {
                         const isSubOffer = Boolean(liveOffer.note?.includes("طلب فرعي") || liveOffer.note?.includes("الدبوس"));
                         void primeAudio();
-                        playNewOrderFanfare(isSubOffer);
+                        playNewOrderFanfare(isSubOffer, true);
                       }}
                       className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#e8f7ee] text-[#146c36] ring-1 ring-[#146c36]/25 transition active:scale-95"
                     >

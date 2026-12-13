@@ -194,7 +194,7 @@ function SettingsPage() {
 
       <div className="px-4 py-4 border-t border-line/60">
         <h3 className="text-sm font-extrabold text-[#10233d]">استوديو رنات حرفة</h3>
-        <p className="mt-1 text-xs text-stone">اختر النغمة الدافئة والراقية، مع تفعيل الرجاج القوي لتنبيهات لا تفوت.</p>
+        <p className="mt-1 text-xs text-stone">الرنة أعلى، وتستمر ثلاثين ثانية هي عمر الطلب حتى ينتبه الكابتن إن كان غافلاً.</p>
         <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
           {RINGTONES.map((tone) => (
             <div

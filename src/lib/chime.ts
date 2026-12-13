@@ -1,8 +1,10 @@
+import { MATCH_OFFER_MS } from "@/lib/match";
 import { useApp } from "@/lib/store";
 import { ringtoneHits, ringtoneVibe } from "@/lib/order-ringtones";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
+let ringOut: GainNode | null = null;
 const LEVEL = 0.5;
 
 function context() {
@@ -28,6 +30,54 @@ function audio() {
 
 function alarmAudio() {
   return context();
+}
+
+function ringBus(current: AudioContext) {
+  if (ringOut && ringOut.context === current) return ringOut;
+  const comp = current.createDynamicsCompressor();
+  comp.threshold.setValueAtTime(-14, current.currentTime);
+  comp.knee.setValueAtTime(8, current.currentTime);
+  comp.ratio.setValueAtTime(2.4, current.currentTime);
+  comp.attack.setValueAtTime(0.004, current.currentTime);
+  comp.release.setValueAtTime(0.16, current.currentTime);
+  ringOut = current.createGain();
+  ringOut.gain.value = 1;
+  ringOut.connect(comp);
+  comp.connect(current.destination);
+  return ringOut;
+}
+
+function strike(current: AudioContext, out: GainNode, start: number, freq: number, peak: number, dur: number) {
+  const tone = current.createOscillator();
+  const air = current.createOscillator();
+  const edge = current.createOscillator();
+  const airGain = current.createGain();
+  const edgeGain = current.createGain();
+  const gain = current.createGain();
+  const loud = Math.min(0.82, Math.max(0.34, peak * 2.45));
+  tone.type = "sine";
+  air.type = "triangle";
+  edge.type = "square";
+  tone.frequency.setValueAtTime(freq, start);
+  air.frequency.setValueAtTime(freq * 2, start);
+  edge.frequency.setValueAtTime(freq, start);
+  airGain.gain.value = 0.42;
+  edgeGain.gain.value = 0.07;
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(loud, start + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+  tone.connect(gain);
+  air.connect(airGain);
+  edge.connect(edgeGain);
+  airGain.connect(gain);
+  edgeGain.connect(gain);
+  gain.connect(out);
+  tone.start(start);
+  air.start(start);
+  edge.start(start);
+  tone.stop(start + dur + 0.02);
+  air.stop(start + dur + 0.02);
+  edge.stop(start + dur + 0.02);
 }
 
 function bell(current: AudioContext, out: GainNode, start: number, freq: number, peak: number, dur: number) {
@@ -59,12 +109,52 @@ function playNotes(current: AudioContext, notes: number[], gap: number, peak: nu
   notes.forEach((freq, i) => bell(current, master!, t + i * gap, freq, peak, dur));
 }
 
-function playHits(current: AudioContext, isSubOrder: boolean) {
-  if (!master) return;
-  const t = current.currentTime;
-  for (const hit of ringtoneHits(useApp.getState().ringtone, isSubOrder)) {
-    bell(current, master, t + hit.at, hit.f, hit.peak, hit.dur);
+function playOrderPhrase(isSubOrder: boolean) {
+  const current = alarmAudio();
+  if (!current) return;
+  const run = () => {
+    if (current.state !== "running") return;
+    const out = ringBus(current);
+    const t = current.currentTime;
+    for (const hit of ringtoneHits(useApp.getState().ringtone, isSubOrder)) {
+      strike(current, out, t + hit.at, hit.f, hit.peak, Math.max(hit.dur, 0.2));
+    }
+  };
+  if (current.state === "running") run();
+  else void current.resume().then(run);
+}
+
+function orderPhraseMs(isSubOrder: boolean) {
+  const hits = ringtoneHits(useApp.getState().ringtone, isSubOrder);
+  const end = hits.reduce((max, hit) => Math.max(max, hit.at + hit.dur), 0);
+  return Math.max(1200, Math.round((end + 0.32) * 1000));
+}
+
+function strongVibe(isSubOrder: boolean) {
+  return ringtoneVibe(useApp.getState().ringtone, isSubOrder).map((span, index) => (index % 2 === 0 ? Math.min(640, Math.round(span * 2.2)) : span));
+}
+
+let orderRingTimer: number | null = null;
+let orderRingUntil = 0;
+
+export function stopOrderRing() {
+  orderRingUntil = 0;
+  if (orderRingTimer != null) window.clearTimeout(orderRingTimer);
+  orderRingTimer = null;
+}
+
+function pulseOrderRing(isSubOrder: boolean) {
+  if (!orderRingUntil || Date.now() >= orderRingUntil || !useApp.getState().sounds) {
+    stopOrderRing();
+    return;
   }
+  const current = alarmAudio();
+  if (current?.state === "suspended") void current.resume();
+  playOrderPhrase(isSubOrder);
+  if (useApp.getState().vibrate && typeof navigator !== "undefined" && navigator.vibrate) {
+    navigator.vibrate(strongVibe(isSubOrder));
+  }
+  orderRingTimer = window.setTimeout(() => pulseOrderRing(isSubOrder), orderPhraseMs(isSubOrder));
 }
 
 export function playBlip(ms = 200) {
@@ -120,10 +210,10 @@ export function playIncoming() {
     const current = alarmAudio();
     if (!current) return;
     const run = () => {
-      if (current.state !== "running" || !master) return;
-      playHits(current, false);
+      if (current.state !== "running") return;
+      playOrderPhrase(false);
       if (useApp.getState().vibrate && typeof navigator !== "undefined" && navigator.vibrate) {
-        navigator.vibrate(ringtoneVibe(useApp.getState().ringtone, false));
+        navigator.vibrate(strongVibe(false));
       }
     };
     if (current.state === "running") run();
@@ -221,21 +311,20 @@ export type OrderSoundPhase =
   | "done"
   | "cancelled";
 
-/** نغمة مميزة لاستلام طلب جديد (مع بصمة صوتية خاصة للطلب الفرعي على الخريطة). */
-export function playNewOrderFanfare(isSubOrder = false) {
+/** نغمة الطلب تبقى أعلى وتُعاد طوال عمر العرض (ثلاثون ثانية) إذا طُلب الاستمرار. */
+export function playNewOrderFanfare(isSubOrder = false, sustain = false) {
   try {
-    if (useApp.getState().vibrate && typeof navigator !== "undefined" && navigator.vibrate) {
-      navigator.vibrate(ringtoneVibe(useApp.getState().ringtone, isSubOrder));
-    }
     if (!useApp.getState().sounds) return;
-    const current = alarmAudio();
-    if (!current) return;
-    const run = () => {
-      if (current.state !== "running" || !master) return;
-      playHits(current, isSubOrder);
-    };
-    if (current.state === "running") run();
-    else void current.resume().then(run);
+    stopOrderRing();
+    if (!sustain) {
+      playOrderPhrase(isSubOrder);
+      if (useApp.getState().vibrate && typeof navigator !== "undefined" && navigator.vibrate) {
+        navigator.vibrate(strongVibe(isSubOrder));
+      }
+      return;
+    }
+    orderRingUntil = Date.now() + MATCH_OFFER_MS;
+    pulseOrderRing(isSubOrder);
   } catch {
     /* الصوت اختياري */
   }
@@ -247,8 +336,8 @@ export function previewOrderRingtone() {
     const current = alarmAudio();
     if (!current) return;
     const run = () => {
-      if (current.state !== "running" || !master) return;
-      playHits(current, false);
+      if (current.state !== "running") return;
+      playOrderPhrase(false);
     };
     if (current.state === "running") run();
     else void current.resume().then(run);
@@ -367,6 +456,7 @@ export function startAlarm() {
 
 export function stopAlarm() {
   alarmOn = false;
+  stopOrderRing();
   if (alarmTimer != null) window.clearTimeout(alarmTimer);
   alarmTimer = null;
 }

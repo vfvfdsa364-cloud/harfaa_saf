@@ -133,6 +133,9 @@ test("distinctive audio and visual FX are wired across root, chime, styles, capt
   assert.match(overlay, /playSubOrderStatusSound/);
   assert.match(overlay, /harfaa-fx-edge-glow/);
   assert.match(overlay, /FxWaveBars/);
+  assert.doesNotMatch(overlay, /harfaa-fx-progress/);
+  assert.match(chime, /MATCH_OFFER_MS/);
+  assert.match(chime, /stopOrderRing/);
 
   assert.match(alarm, /playNewOrderFanfare/);
   assert.match(alarm, /emitOrderFx/);
