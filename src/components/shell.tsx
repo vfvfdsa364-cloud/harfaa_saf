@@ -2,7 +2,6 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import * as Dialog from "@radix-ui/react-dialog";
 import { MapPin, Search } from "lucide-react";
 import {
-  HarfaaBookmarkIcon,
   HarfaaClipboardIcon,
   HarfaaHomeIcon,
   HarfaaInboxIcon,
@@ -36,8 +35,6 @@ const NAV = [
   { to: "/", label: "nav.home", icon: HarfaaHomeIcon },
   { to: "/sub", label: "nav.sub", icon: HarfaaPinIcon },
   { to: "/requests", label: "nav.requests", icon: HarfaaClipboardIcon },
-  { to: "/wallet", label: "nav.wallet", icon: HarfaaWalletIcon },
-  { to: "/saved", label: "nav.saved", icon: HarfaaBookmarkIcon },
 ] as const;
 
 const CAPTAIN_NAV = [

@@ -7,10 +7,11 @@ export const TRIAL_UNTIL_NOTE = "كل مطالبة عن العمل تُوجَّ�
 export const TRIAL_FREE = false;
 declare const __HARFAA_BUILD_ID__: string | undefined;
 
-export const APP_VERSION = "1.4.68";
+export const APP_VERSION = "1.4.69";
 export const APP_BUILD_ID = typeof __HARFAA_BUILD_ID__ === "string" && __HARFAA_BUILD_ID__ ? __HARFAA_BUILD_ID__ : APP_VERSION;
 
 export const APP_RELEASES = [
+  { version: "1.4.69", note: "محفظتي والمحفوظ انتقلا إلى الإعدادات، والحِرف تظهر كلها في الرئيسية." },
   { version: "1.4.68", note: "لوحة المالك تتحكم بإذاعة حرفة: تشغيل وإيقاف وتقديم ورجوع ورفع تسجيل وتنزيله." },
   { version: "1.4.67", note: "بلوتوث الإذاعة يتصل بأي جهاز حقيقي، بلا اتصال سيارة وهمي." },
   { version: "1.4.66", note: "قنوات إذاعة حرفة صارت معتمدة، والمالك يتحكم بالإذاعة الحية وإذاعة حرفة من لوحته." },

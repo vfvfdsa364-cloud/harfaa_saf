@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { BadgeCheck, ChevronDown, MapPin, Search, ShieldCheck, Sparkles, Star, Wrench } from "lucide-react";
+import { BadgeCheck, MapPin, Search, ShieldCheck, Sparkles, Star, Wrench } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { ExitMark } from "@/components/exit-mark";
 import { MakerCard } from "@/components/maker-card";
@@ -369,37 +369,19 @@ function CaptainOffer({ cityId }: { cityId: string }) {
 
 function TradeDesk({ hidden, starred, onStar }: { hidden: string[]; starred: string[]; onStar: (id: string) => void }) {
   const groups = tradeGroups().filter((group) => !hidden.includes(group.name));
-  const [groupName, setGroupName] = useState("");
-  const group = groups.find((item) => item.name === groupName) ?? null;
 
   return (
-    <div className="rounded-[1.4rem] bg-[#fbfaf7] p-3 text-[#10233d] ring-1 ring-white/40">
-      <label className="block text-xs font-bold text-[#5d738c]">
-        مجموعات الحِرف
-        <span className="relative mt-1 block">
-          <select
-            value={groupName}
-            onChange={(event) => setGroupName(event.target.value)}
-            className="h-12 w-full appearance-none rounded-2xl bg-white px-3 pe-10 text-sm font-bold text-[#10233d] outline-none ring-1 ring-[#10233d]/10"
-          >
-            <option value="">اختر مجموعة لعرض حرفها</option>
-            {groups.map((item) => (
-              <option key={item.name} value={item.name}>
-                {item.name} · {item.trades.length}
-              </option>
+    <div className="grid gap-4">
+      {groups.map((group) => (
+        <section key={group.name}>
+          <h2 className="mb-2 text-sm font-bold text-[#10233d]">{group.name}</h2>
+          <div className="fluid-grid">
+            {group.trades.map((trade) => (
+              <TradeTile key={trade.id} trade={trade} starred={starred.includes(trade.id)} onStar={() => onStar(trade.id)} />
             ))}
-          </select>
-          <ChevronDown className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-[#5d738c]" />
-        </span>
-      </label>
-      <p className="mt-2 text-[11px] leading-5 text-[#5d738c]">اضغط الحرفة للطلب. استمر ضاغطاً ثانية حتى تنتقل إلى المفضلة.</p>
-      {group && (
-        <div className="fluid-grid mt-3">
-          {group.trades.map((trade) => (
-            <TradeTile key={trade.id} trade={trade} starred={starred.includes(trade.id)} onStar={() => onStar(trade.id)} />
-          ))}
-        </div>
-      )}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

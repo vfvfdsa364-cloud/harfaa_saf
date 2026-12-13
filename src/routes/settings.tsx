@@ -18,14 +18,13 @@ import { listNotices } from "@/lib/notices";
 import { previewOrderRingtone, primeAudio, stopAlarm } from "@/lib/chime";
 import { buildNewOrderFx, buildStatusUpdateFx, emitOrderFx, resetOrderFxDedupe } from "@/lib/order-fx";
 import { dailyGuide } from "@/lib/guides";
-import { AppMark } from "@/lib/brand";
 import { HarfaaProfileIcon } from "@/components/artisan-icons";
 import { RadarSwitches } from "@/components/match-desk";
 import { ProfileFile } from "@/components/profile-file";
 import { UserProfilePanel } from "@/components/user-profile-panel";
 import { enableCaptainPush, enableLivePush } from "@/lib/wake-push";
 import { cn } from "@/lib/cn";
-import { readMyIdentity, renewMyFile } from "@/lib/identity-desk";
+import { readMyIdentity } from "@/lib/identity-desk";
 import { HarfaaRadioStudio } from "@/components/harfaa-radio-studio";
 
 export const Route = createFileRoute("/settings")({
@@ -80,7 +79,6 @@ function SettingsPage() {
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [captainForm, setCaptainForm] = useState(false);
   const [publicCode, setPublicCode] = useState("");
-  const [fileState, setFileState] = useState("");
   const t = useT();
   const captainMode = role === "captain";
   const langs: { id: Lang; label: string }[] = [
@@ -99,10 +97,7 @@ function SettingsPage() {
       try {
         const key = captainMode ? await captainDeviceKey(accountPhone).catch(() => deviceKey("captain")) : await deviceKey("customer");
         const data = await readMyIdentity({ data: { phone: accountPhone, deviceKey: key, role: captainMode ? "captain" : "customer" } });
-        if (!stop) {
-          setPublicCode(data.publicCode);
-          setFileState(data.fileState);
-        }
+        if (!stop) setPublicCode(data.publicCode);
       } catch {
         /* الرمز يظهر بعد اكتمال الجلسة */
       }
@@ -257,7 +252,7 @@ function SettingsPage() {
   );
 
   const account = (
-    <Group title="حساب الزبون" open={!captainMode}>
+    <Group title="حساب الزبون">
       <div className="px-4 py-3.5">
         <span className="flex items-center gap-3">
           <IconBubble>
@@ -473,49 +468,24 @@ function SettingsPage() {
 
   return (
     <Shell>
-      <header className="overflow-hidden rounded-[1.75rem] bg-[#123a66] p-5 text-white shadow-lg ring-1 ring-white/10">
-        <div className="flex items-center gap-3">
-          <AppMark captain={captainMode} className="size-16 rounded-2xl object-cover ring-2 ring-white/30" />
-          <div className="min-w-0">
-            <p className="text-xs text-white/70">
-              {t("about.version")} {APP_VERSION}
-            </p>
-            <h1 className="truncate text-2xl font-bold">{captainMode ? t("edition.captain") : t("edition.customer")}</h1>
-            <p className="truncate text-sm text-white/80">{captainMode && captain?.phone ? `${captain.name} · ${captain.phone}` : registered ? `${name} · ${phone}` : "سجّل رقمك حتى يكتمل الحساب"}</p>
-            {publicCode ? <p dir="ltr" className="truncate text-xs text-white/70">{publicCode}</p> : null}
-            {!captainMode && (fileState === "soon" || fileState === "expired") && (
-              <button
-                type="button"
-                className="mt-1 text-xs font-bold text-white underline"
-                onClick={() => {
-                  const accountPhone = phone.replace(/\s/g, "");
-                  void renewMyFile({ data: { phone: accountPhone, deviceKey: deviceKey("customer"), role: "customer" } }).then((data) => {
-                    setPublicCode(data.publicCode);
-                    setFileState(data.fileState);
-                  }).catch(() => undefined);
-                }}
-              >
-                {fileState === "expired" ? "ملف الزبون منتهٍ. أكّد التجديد" : "الملف ينتهي قريباً. أكّد التجديد"}
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="mt-3">
-          <details className="group">
-            <summary className="cursor-pointer list-none text-xs font-bold text-white/80 [&::-webkit-details-marker]:hidden">عن هذه النسخة ▾</summary>
-            <p className="mt-1 text-xs leading-5 text-white/70">
-              {captainMode
-                ? "هذه نسخة الكابتن. نفس رقم الهاتف يقدر يرجع زبون بعد تسجيل خروج أو حذف النسخة، والاستمارة تُفحص من جديد."
-                : "هذه نسخة الزبون. نفس الرقم يقدر يصير كابتن إذا حذفت هذه النسخة أو سجلت خروجاً وحددت الحرفة. الاستمارة تصل لفريق حرفة."}
-            </p>
-          </details>
-        </div>
+      <header className="rounded-2xl bg-paper px-4 py-3 text-ink ring-1 ring-line">
+        <p className="text-xs text-stone">
+          {t("about.version")} {APP_VERSION}
+        </p>
+        <h1 className="text-base font-bold">{captainMode ? t("edition.captain") : "الإعدادات"}</h1>
+        <p className="truncate text-xs text-stone">{captainMode && captain?.phone ? `${captain.name} · ${captain.phone}` : registered ? `${name} · ${phone}` : "سجّل رقمك حتى يكتمل الحساب"}</p>
+        {publicCode ? <p dir="ltr" className="truncate text-xs text-stone">{publicCode}</p> : null}
       </header>
+      {!captainMode && (
+        <nav className="mt-3 overflow-hidden rounded-2xl bg-paper ring-1 ring-line">
+          <Link to="/wallet" className="flex h-11 items-center px-4 text-sm font-bold text-ink">محفظتي</Link>
+          <Link to="/saved" className="flex h-11 items-center border-t border-line px-4 text-sm font-bold text-ink">المحفوظ</Link>
+        </nav>
+      )}
 
       <details
         id="profile"
-        open
-        className="group mt-4 overflow-hidden rounded-[1.6rem] bg-paper text-ink shadow-sm ring-1 ring-line"
+        className="group mt-3 overflow-hidden rounded-2xl bg-paper text-ink ring-1 ring-line"
       >
         <summary className="harfaa-tap flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
           <span className="flex min-w-0 items-center gap-3">
@@ -895,8 +865,8 @@ function FcmSwitch({ phone, captain }: { phone: string; captain: { phone: string
 
 function Group({ title, children, open = false }: { title: string; children: ReactNode; open?: boolean }) {
   return (
-    <details open={open} className="group mt-3 overflow-hidden rounded-[1.6rem] bg-paper text-ink shadow-sm ring-1 ring-white/10">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 font-bold [&::-webkit-details-marker]:hidden">
+    <details open={open} className="group mt-2 overflow-hidden rounded-2xl bg-paper text-ink ring-1 ring-line">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 text-sm font-bold [&::-webkit-details-marker]:hidden">
         <span>{title}</span>
         <span className="text-stone transition group-open:rotate-180">▾</span>
       </summary>
