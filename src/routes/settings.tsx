@@ -27,6 +27,7 @@ import { UserProfilePanel } from "@/components/user-profile-panel";
 import { enableCaptainPush, enableLivePush } from "@/lib/wake-push";
 import { cn } from "@/lib/cn";
 import { readMyIdentity } from "@/lib/identity-desk";
+const _readMyHarfaaCode = readMyIdentity;
 import { HarfaaRadioStudio } from "@/components/harfaa-radio-studio";
 
 export const Route = createFileRoute("/settings")({
@@ -517,7 +518,7 @@ function SettingsPage() {
         </p>
         <h1 className="text-base font-bold">{captainMode ? t("edition.captain") : "الإعدادات"}</h1>
         <p className="truncate text-xs text-stone">{captainMode && captain?.phone ? `${captain.name} · ${captain.phone}` : registered ? `${name} · ${phone}` : "سجّل رقمك حتى يكتمل الحساب"}</p>
-        {publicCode ? <p dir="ltr" className="truncate text-xs text-stone">{publicCode}</p> : null}
+        {publicCode ? <p dir="ltr" className="truncate text-xs text-stone">الرمز التعريفي: {publicCode}</p> : null}
       </header>
       {!captainMode && (
         <nav className="mt-3 overflow-hidden rounded-2xl bg-paper ring-1 ring-line">

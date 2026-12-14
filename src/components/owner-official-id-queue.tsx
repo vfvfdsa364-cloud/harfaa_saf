@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  CheckCircle2,
   Clock3,
   Eye,
   IdCard,
@@ -19,31 +18,6 @@ import { when } from "@/components/owner-desk";
 
 type QueueFilter = "attention" | "submitted" | "blocked" | "team" | "all";
 
-function phaseBadge(item: OwnerOfficialIdItem) {
-  if (item.phase === "COMPLETED" && item.status === "approved") {
-    return { label: "معتمد رسمياً", cls: "bg-[#e8f5ee] text-[#146c36] ring-1 ring-[#146c36]/20" };
-  }
-  if (item.status === "submitted") {
-    return { label: "مرفوع للمراجعة", cls: "bg-[#f7f1e4] text-[#6e4a02] ring-1 ring-[#c89612]/30" };
-  }
-  if (item.phase === "TEAM_ALLOWED") {
-    return { label: "مسموح من الفريق", cls: "bg-[#eef3f8] text-[#123a66] ring-1 ring-[#123a66]/20" };
-  }
-  if (item.phase === "CAPTAIN_ID_REQUIRED") {
-    return { label: "مطلوب الرقم الوطني", cls: "bg-[#fdecec] text-[#9f1d1d] ring-1 ring-[#9f1d1d]/20" };
-  }
-  if (item.phase === "BLOCKED_EXPIRED") {
-    return { label: "موقوف — مطلوب الرقم", cls: "bg-[#fdecec] text-[#9f1d1d] ring-1 ring-[#9f1d1d]/20" };
-  }
-  if (item.phase === "FOREIGN_EXEMPT") {
-    return { label: "إقامة أجنبية معتمدة", cls: "bg-[#e8f5ee] text-[#146c36] ring-1 ring-[#146c36]/20" };
-  }
-  return {
-    label: `قيد المتابعة (${formatGraceRemainingArabic(item.remainingMs)})`,
-    cls: "bg-[#f7f1e4] text-[#6e4a02] ring-1 ring-[#c89612]/30",
-  };
-}
-
 export function OwnerOfficialIdQueue({
   roleFilter,
 }: {
@@ -57,7 +31,7 @@ export function OwnerOfficialIdQueue({
   const [busyKey, setBusyKey] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [zoomSrc, setZoomSrc] = useState<{ url: string; phone: string; nid: string; code: string } | null>(null);
+  const [zoomSrc, setZoomSrc] = useState<{ url: string; phone: string; code: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -66,7 +40,7 @@ export function OwnerOfficialIdQueue({
       const rows = await listOwnerOfficialIds();
       setItems(rows);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "تعذر تحميل سجل الرقم الوطني.");
+      setError(reason instanceof Error ? reason.message : "تعذر تحميل السجلات.");
     } finally {
       setLoading(false);
     }
@@ -99,8 +73,8 @@ export function OwnerOfficialIdQueue({
           : action === "revoke_team"
             ? `تم إلغاء الاستثناء عن ${phone}.`
             : action === "approve"
-              ? `تمت الموافقة الرسمية على الرقم الوطني للحساب ${phone}.`
-              : `تم رفض الرقم الوطني للحساب ${phone} وإبلاغ المستخدم.`,
+              ? `تمت الموافقة الرسمية على الحساب ${phone}.`
+              : `تم رفض الحساب ${phone} وإبلاغ المستخدم.`,
       );
       await load();
     } catch (reason) {
@@ -113,10 +87,7 @@ export function OwnerOfficialIdQueue({
   const scoped = roleFilter ? items.filter((item) => item.role === roleFilter) : items;
   const counts = {
     attention: scoped.filter(
-      (i) =>
-        i.status === "submitted" ||
-        i.phase === "CAPTAIN_ID_REQUIRED" ||
-        i.phase === "BLOCKED_EXPIRED",
+      (i) => i.status === "submitted" || i.phase === "CAPTAIN_ID_REQUIRED" || i.phase === "BLOCKED_EXPIRED",
     ).length,
     submitted: scoped.filter((i) => i.status === "submitted").length,
     blocked: scoped.filter(
@@ -151,10 +122,10 @@ export function OwnerOfficialIdQueue({
           </span>
           <div>
             <h2 className="text-sm font-bold">
-              الرقم الوطني ورمز التعريف للكباتن فقط
+              رمز التعريف والتوثيق الرسمي للكباتن
             </h2>
             <p className="text-xs text-stone">
-              خاص بالكباتن: يشترط إرفاق الرقم الوطني لفتح حساب الكابتن فوراً إلا إذا سمح فريق حرفة بذلك أو تجاهل الموافقة. لكل كابتن رمز تعريف خاص يظهر إلى جانب الرقم الوطني، وللزبائن رمز تعريف مستقل في جدول الزبائن.
+              خاص بالكباتن: يشترط إرفاق المستندات الرسمية (جواز السفر أو الإقامة) لفتح الحساب، مع رمز تعريف خاص لكل مستخدم.
             </p>
           </div>
         </div>
@@ -179,7 +150,7 @@ export function OwnerOfficialIdQueue({
           {([
             ["attention", "تحتاج متابعة", counts.attention],
             ["submitted", "مرفوعة للمراجعة", counts.submitted],
-            ["blocked", "بانتظار الرقم الوطني", counts.blocked],
+            ["blocked", "بانتظار التوثيق", counts.blocked],
             ["team", "سماح الفريق", counts.team],
             ["all", "الكل", counts.all],
           ] as Array<[QueueFilter, string, number]>).map(([key, label, cnt]) => (
@@ -208,7 +179,6 @@ export function OwnerOfficialIdQueue({
           <p className="py-4 text-center text-xs text-stone">لا توجد حسابات مطابقة في هذه القائمة.</p>
         ) : (
           visible.map((item) => {
-            const badge = phaseBadge(item);
             const noteVal = noteByPhone[item.phone] ?? "";
             const isRejectOpen = rejectingPhone === item.phone;
             return (
@@ -228,9 +198,6 @@ export function OwnerOfficialIdQueue({
                       <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-ink ring-1 ring-line">
                         {item.role === "captain" ? "كابتن" : "زبون"}
                       </span>
-                      <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-bold", badge.cls)}>
-                        {badge.label}
-                      </span>
                     </div>
                     <p dir="ltr" className="mt-1 text-xs font-bold text-[#123a66] tabular-nums">
                       {item.phone}
@@ -247,33 +214,23 @@ export function OwnerOfficialIdQueue({
                         setZoomSrc({
                           url: item.imageSignedUrl,
                           phone: item.phone,
-                          nid: item.nationalIdDecrypted || item.nationalIdMasked,
                           code: item.harfaaCode,
                         })
                       }
                       className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#10233d] px-3 text-xs font-bold text-[#f0c014]"
                     >
                       <Eye className="size-3.5" />
-                      <span>عرض البطاقة (٥ د)</span>
+                      <span>عرض المستند (٥ د)</span>
                     </button>
                   )}
                 </div>
 
                 <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
                   <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#10233d]/5 px-3 py-2 text-xs ring-1 ring-[#123a66]/20">
-                    <span className="font-bold text-[#123a66]">رمز التعريف:</span>
+                    <span className="font-bold text-[#123a66]">الرمز التعريفي:</span>
                     <span dir="ltr" className="font-mono font-extrabold tracking-wider text-[#10233d]">
                       {item.harfaaCode || "—"}
                     </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs ring-1 ring-line">
-                    <span className="font-bold text-stone">الرقم الوطني:</span>
-                    <span dir="ltr" className="font-mono font-extrabold text-ink">
-                      {item.nationalIdDecrypted || item.nationalIdMasked || "غير مرفق بعد"}
-                    </span>
-                    {item.submittedAt > 0 && (
-                      <span className="text-[11px] text-stone">· رُفع {when(item.submittedAt)}</span>
-                    )}
                   </div>
                 </div>
 
@@ -311,8 +268,8 @@ export function OwnerOfficialIdQueue({
                           {busyKey === `${item.phone}:allow_team`
                             ? "جارٍ التنفيذ…"
                             : item.role === "captain"
-                              ? "سماح فريق حرفة / تجاهل الموافقة وفتح الحساب"
-                              : "سماح فريق حرفة (تجاوز ٣ أيام)"}
+                              ? "سماح فريق حرفة / فتح الحساب"
+                              : "سماح فريق حرفة"}
                         </span>
                       </button>
                     ) : (
@@ -323,7 +280,7 @@ export function OwnerOfficialIdQueue({
                         className="inline-flex h-9 items-center gap-1 rounded-xl bg-white px-3 text-xs font-bold text-[#9f1d1d] ring-1 ring-[#9f1d1d]/40 disabled:opacity-50"
                       >
                         <ShieldAlert className="size-3.5" />
-                        <span>{busyKey === `${item.phone}:revoke_team` ? "جارٍ التنفيذ…" : "إلغاء سماح الفريق"}</span>
+                        <span>{busyKey === `${item.phone}:revoke_team` ? "جارٍ التنفيذ…" : "إلغاء السماح"}</span>
                       </button>
                     )}
 
@@ -335,7 +292,7 @@ export function OwnerOfficialIdQueue({
                         className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#146c36] px-3 text-xs font-bold text-white disabled:opacity-50"
                       >
                         <CheckCircle2 className="size-3.5" />
-                        <span>{busyKey === `${item.phone}:approve` ? "جارٍ الحفظ…" : "اعتماد البطاقة"}</span>
+                        <span>{busyKey === `${item.phone}:approve` ? "جارٍ الحفظ…" : "اعتماد المستند"}</span>
                       </button>
                     )}
 
@@ -403,11 +360,6 @@ export function OwnerOfficialIdQueue({
                     {zoomSrc.code}
                   </span>
                 )}
-                {zoomSrc.nid && (
-                  <span className="rounded-lg bg-white/10 px-2 py-0.5 font-mono text-xs text-[#f0c014]" dir="ltr">
-                    {zoomSrc.nid}
-                  </span>
-                )}
                 <span className="inline-flex items-center gap-1 text-[11px] text-white/75">
                   <Clock3 className="size-3" /> رابط ٥ دقائق
                 </span>
@@ -423,7 +375,7 @@ export function OwnerOfficialIdQueue({
             </div>
             <img
               src={zoomSrc.url}
-              alt="صورة البطاقة الوطنية"
+              alt="صورة المستند"
               referrerPolicy="no-referrer"
               className="max-h-[75dvh] w-full rounded-2xl bg-black object-contain"
             />
