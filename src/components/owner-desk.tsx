@@ -174,8 +174,8 @@ export function Table({ title, rows, columns, facets = [], dated = false, empty 
               </article>
             ))}
           </div>
-          <div className="mt-3 hidden overflow-x-auto sm:block">
-          <table className="w-full min-w-[32rem] border-separate border-spacing-y-2 text-sm">
+          <div className="mt-3 overflow-x-auto overscroll-x-contain touch-pan-x rounded-2xl bg-paper/50 p-2 ring-1 ring-line/50">
+          <table className="w-full min-w-[38rem] border-separate border-spacing-y-2 text-sm">
             <thead>
               <tr>
                 {columns.map((col) => (

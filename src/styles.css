@@ -1051,3 +1051,20 @@ html [role="alert"] {
   background: #10233d !important;
   color: #f4f8fc !important;
 }
+
+/* Part 1: Global Dynamic Font-Scale & Responsive Layout Fix */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+input, textarea, select, button {
+  max-width: 100%;
+  min-width: 0;
+}
+.flex, .grid {
+  min-width: 0;
+}
+p, span, h1, h2, h3, h4, label, a {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+

@@ -955,7 +955,7 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
 
                     <div className="grid gap-1.5 border-t border-line/60 pt-2.5">
                       <span className="text-xs font-bold text-[#4e5d6e]">أو عدّل السعر المقترح يدوياً</span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex w-full min-w-0 items-center gap-2">
                         <button
                           type="button"
                           aria-label="إنقاص السعر"

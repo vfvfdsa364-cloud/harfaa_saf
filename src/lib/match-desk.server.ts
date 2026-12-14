@@ -255,11 +255,30 @@ async function candidates(sql: Sql, job: LiveJob, skipped: string[]) {
   `;
   const blocks = await sql<{ captain_id: string; blocked_until: number | null }>`select captain_id, blocked_until from captain_rejections`.catch(() => []);
   const blockedUntil = new Map(blocks.map((row) => [row.captain_id, Number(row.blocked_until ?? 0)]));
+  const captainPhones = rows.map((r) => r.captain_id);
+  const wallets = captainPhones.length > 0
+    ? await sql<{ phone: string; balance: number }>`select phone, balance from captain_wallet where phone = any(${captainPhones})`.catch(() => [])
+    : [];
+  const walletMap = new Map(wallets.map((w) => [w.phone, Number(w.balance) || 0]));
+  const { cashCommission } = await import("@/lib/credit");
+  const requiredFee = Math.max(1000, cashCommission(job.quote || 25000));
+
   const { expiredCaptainPhones } = await import("@/lib/identity-dossier.server");
   const expiredFiles = await expiredCaptainPhones(sql, now).catch(() => new Set<string>());
   const ready: Array<Settings & { km: number; rating: number; pending: number; rank: number }> = [];
   const dropped: Array<{ captainRef: string; reason: string }> = [];
   for (const row of rows) {
+    const balance = walletMap.get(row.captain_id) ?? 0;
+    if (balance < requiredFee) {
+      dropped.push({ captainRef: maskPhone(row.captain_id), reason: "عدم كفاية الرصيد" });
+      const { alertPhones } = await import("@/lib/push-dispatch.server");
+      await alertPhones([row.captain_id], {
+        title: "تنبيه الرصيد",
+        body: "لديك طلب قريب لم يتم تحويله إليك لعدم كفاية الرصيد، يرجى شحن محفظتك لاستقبال الطلبات",
+        url: "/captain",
+      }).catch(() => undefined);
+      continue;
+    }
     if (skip.has(row.captain_id)) {
       dropped.push({ captainRef: maskPhone(row.captain_id), reason: "رُفض سابقاً" });
       continue;
