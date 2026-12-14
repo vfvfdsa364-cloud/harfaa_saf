@@ -3,8 +3,8 @@
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
-      "package_name": "com.harfaa.app",
-      "sha256_cert_fingerprints": ["REPLACE_WITH_PLAY_APP_SIGNING_SHA256"]
+      "package_name": "com.aistudio.harfaa.qwrtxz،",
+      "sha256_cert_fingerprints": ["09:84:A5:95:12:7B:CF:65:12:07:41:3A:84:FB:4E:D6:8C:59:A5:93:7F:D8:4D:F8:BC:DF:89:DE:19:D3:C3:19"]
     }
   }
 ]
