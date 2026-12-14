@@ -114,11 +114,11 @@ export function OwnerDisputesGuard() {
     setPropCommAmt(String(c.settlementCommissionAmount || 0));
     setDecAttendance(String(c.attendanceFee || 0));
     setDecMaterials(String(c.approvedMaterialsCost || 0));
-    setDecMaterialsOk(c.materialsApprovedByCustomer);
+    setDecMaterialsOk(Boolean(c.materialsApprovedByCustomer));
     setDecCompletedWork(String(c.completedWorkValue || c.agreedQuote || 0));
     setDecDefect(String(c.provenDefectValue || 0));
     setDecExtra(String(c.claimedExtraAmount || 0));
-    setDecExtraOk(c.extraApprovedByCustomer);
+    setDecExtraOk(Boolean(c.extraApprovedByCustomer));
     setDecAdminNote(c.adminNote || "");
     setDecReasoning("");
   }
@@ -631,7 +631,7 @@ export function OwnerDisputesGuard() {
             {selectedCase.evidence.length === 0 ? (
               <p className="text-[11px] text-stone">لم تُرفق ملفات بعد.</p>
             ) : (
-              selectedCase.evidence.map((ev) => (
+              selectedCase.evidence.map((ev: { id: string; title: string; submittedByRole: string; createdAt: number; description?: string; dataUrl?: string; mimeType: string; fileName?: string }) => (
                 <div key={ev.id} className="rounded-lg bg-sand/10 p-2 text-xs">
                   <p className="font-bold">
                     {ev.title} ({ev.submittedByRole}) · {when(ev.createdAt)}
@@ -659,7 +659,7 @@ export function OwnerDisputesGuard() {
           <div className="grid gap-1.5 rounded-xl bg-white p-3 ring-1 ring-line">
             <p className="text-xs font-extrabold">الخط الزمني للمراسلات والإفادات ({selectedCase.messages.length})</p>
             <div className="grid max-h-52 gap-1.5 overflow-y-auto">
-              {selectedCase.messages.map((m) => (
+              {selectedCase.messages.map((m: { id: string; senderRole: string; visibility: string; body: string }) => (
                 <div key={m.id} className="rounded-lg bg-sand/10 px-2.5 py-2 text-xs">
                   <span className="font-bold">
                     {m.senderRole} [{m.visibility}]:{" "}
@@ -674,7 +674,7 @@ export function OwnerDisputesGuard() {
           {selectedCase.appeals.length > 0 && (
             <div className="grid gap-1.5 rounded-xl bg-[#fee2e2] p-3 text-xs text-[#7f1515]">
               <p className="font-extrabold">الاعتراضات المقدمة</p>
-              {selectedCase.appeals.map((a) => (
+              {selectedCase.appeals.map((a: { id: string; appellantRole: string; reason: string; status: string }) => (
                 <p key={a.id}>
                   <strong>{a.appellantRole}:</strong> {a.reason} ({a.status})
                 </p>
