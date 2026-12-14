@@ -1,5 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { Check, Copy } from "lucide-react";
 import { GateExit } from "@/components/exit-mark";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { TRIAL_NOTICE, TRIAL_UNTIL_NOTE, noticeVisible } from "@/lib/app-admin";
@@ -46,6 +47,7 @@ export function RegisterDialog() {
   const [againAt, setAgainAt] = useState(0);
   const [, setClock] = useState(0);
   const [customerHarfaaCode, setCustomerHarfaaCode] = useState("");
+  const [copiedCode, setCopiedCode] = useState(false);
   const [residentState, setResidentState] = useState<ResidentFormState>(createInitialResidentState);
   const draftArmed = useRef(false);
   const customerFields = useRef({ name, phone, email, accepted });
@@ -338,11 +340,25 @@ export function RegisterDialog() {
               {sending ? "جارٍ حفظ الطلب والوثائق…" : waiting && !canResend ? (isForeign ? "قيد المراجعة" : "بانتظار الموافقة") : canResend ? "أعد الإرسال" : "سجّل كزبون"}
             </button>
             {customerHarfaaCode && (
-              <div className="rounded-xl bg-[#10233d] px-3 py-2 text-white">
-                <p className="text-[11px] font-bold text-[#f0c014]">رمز التعريف الخاص بك في حرفة</p>
-                <p dir="ltr" className="mt-0.5 font-mono text-sm font-extrabold tracking-wider">
-                  {customerHarfaaCode}
-                </p>
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-[#10233d] px-3 py-2 text-white">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-[#f0c014]">الرمز التعريفي الخاص بك</p>
+                  <p dir="ltr" className="mt-0.5 font-mono text-sm font-extrabold tracking-wider">
+                    {customerHarfaaCode}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(customerHarfaaCode);
+                    setCopiedCode(true);
+                    window.setTimeout(() => setCopiedCode(false), 1800);
+                  }}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-white/15 px-2.5 text-xs font-bold text-white"
+                >
+                  {copiedCode ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                  <span>{copiedCode ? "نُسخ" : "نسخ"}</span>
+                </button>
               </div>
             )}
             {waiting && (

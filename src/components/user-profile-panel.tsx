@@ -8,8 +8,6 @@ import {
   ClipboardList,
   Clock3,
   Copy,
-  Eye,
-  EyeOff,
   MapPin,
   Phone,
   ShieldCheck,
@@ -19,7 +17,6 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ChangeEvent } from "react";
 import { HarfaaShieldSealIcon } from "@/components/artisan-icons";
-import { OfficialNationalIdSection } from "@/components/official-id-notice";
 import { SupportChatCard } from "@/components/support-chat-card";
 import { CITIES, TRADES, cityById, tradeById } from "@/data/catalog";
 import { AppMark, squareJpeg } from "@/lib/brand";
@@ -29,7 +26,6 @@ import { readMyHarfaaCode } from "@/lib/harfaa-code";
 import { iqd, yearsLabel } from "@/lib/format";
 import { isIraqiPhone } from "@/lib/phone";
 import {
-  maskNationalId,
   normalizeDigits,
   type CaptainIdentityStatus,
 } from "@/lib/captain-identity";
@@ -71,7 +67,7 @@ function statusMeta(status: CaptainIdentityStatus | "NONE") {
       return {
         label: "غير مرسلة بعد",
         tone: "bg-white/15 text-white",
-        desc: "أكمل الاسم الصريح والرقم الوطني لتوثيق ملفك وإرساله للوحة.",
+        desc: "أكمل الاسم الصريح والبيانات الأساسية لتوثيق ملفك وإرساله للوحة.",
       };
   }
 }
@@ -147,13 +143,11 @@ function CaptainProfileView({
   const [record, setRecord] = useState<CaptainIdentityRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [showId, setShowId] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [harfaaCode, setHarfaaCode] = useState("");
   const [feedback, setFeedback] = useState<{ kind: "ok" | "warn" | "err"; text: string } | null>(null);
 
   const [fullName, setFullName] = useState(captain.name || "");
-  const [nationalId, setNationalId] = useState("");
   const [tradeId, setTradeId] = useState(captain.tradeId || "");
   const [cityId, setCityId] = useState(captain.cityId || "");
   const [address, setAddress] = useState(captain.area || "");
@@ -181,7 +175,6 @@ function CaptainProfileView({
         if (data.harfaaCode) setHarfaaCode(data.harfaaCode);
         else if (codeRow?.code) setHarfaaCode(codeRow.code);
         if (data.fullName) setFullName(data.fullName);
-        if (data.nationalId) setNationalId(data.nationalId);
         if (data.tradeId) setTradeId(data.tradeId);
         if (data.cityId) setCityId(data.cityId);
         if (data.address) setAddress(data.address);
@@ -229,7 +222,6 @@ function CaptainProfileView({
           phone: captain.phone,
           deviceKey: key,
           fullName,
-          nationalId: normalizeDigits(nationalId),
           tradeId,
           cityId,
           address,
@@ -301,7 +293,7 @@ function CaptainProfileView({
               </p>
               {harfaaCode && (
                 <p className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-[#f0c014]/20 px-2 py-0.5 text-[11px] font-bold text-[#f0c014]">
-                  <span>رمز التعريف:</span>
+                  <span>الرمز التعريفي:</span>
                   <span dir="ltr" className="font-mono tracking-wider">{harfaaCode}</span>
                 </p>
               )}
@@ -335,12 +327,36 @@ function CaptainProfileView({
         </div>
       </header>
 
-      <OfficialNationalIdSection
-        phone={captain.phone}
-        role="captain"
-        initialNationalId={nationalId}
-        harfaaCode={harfaaCode}
-      />
+      <section className="rounded-[1.5rem] bg-[#10233d] p-4 text-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-bold text-[#f0c014]">الرمز التعريفي الخاص بك</p>
+            <h3 className="mt-0.5 text-sm font-bold">معرّف حسابك الموحّد في حرفة</h3>
+          </div>
+          {harfaaCode && (
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(harfaaCode);
+                setCopiedCode(true);
+                window.setTimeout(() => setCopiedCode(false), 1800);
+              }}
+              className="harfaa-tap inline-flex h-9 items-center gap-1 rounded-xl bg-white/15 px-3 text-xs font-bold text-white"
+            >
+              {copiedCode ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+              <span>{copiedCode ? "تم النسخ" : "نسخ الرمز"}</span>
+            </button>
+          )}
+        </div>
+        <div className="mt-2.5 rounded-2xl bg-white/10 px-3.5 py-2.5">
+          <p dir="ltr" className="font-mono text-base font-extrabold tracking-widest text-[#f0c014]">
+            {harfaaCode || "جارٍ التوليد…"}
+          </p>
+        </div>
+        <p className="mt-2 text-xs leading-5 text-white/80">
+          رمز تعريفي فريد للقراءة فقط — يميّز حسابك في لوحة الإدارة والدعم الفني بدلاً من أي وثائق شخصية.
+        </p>
+      </section>
 
       <section className="rounded-[1.5rem] bg-paper p-4 text-ink shadow-sm ring-1 ring-line">
         <div className="flex items-center justify-between gap-2">
@@ -353,69 +369,17 @@ function CaptainProfileView({
         <div className="mt-3 grid grid-cols-2 gap-2">
           <InfoTile label="الاسم الصريح" value={fullName || captain.name} />
           <InfoTile label="رقم الهاتف" value={captain.phone} dir="ltr" />
-          <InfoTile label="رمز الكابتن" value={record?.publicCode || "—"} dir="ltr" />
+          <InfoTile label="الرمز التعريفي" value={harfaaCode || record?.publicCode || "—"} dir="ltr" />
           <InfoTile label="الحرفة" value={trade?.name ?? "غير محددة"} />
           <InfoTile label="المحافظة" value={city?.name ?? "غير محددة"} />
           <InfoTile label="العنوان التفصيلي" value={address || captain.area || "—"} />
           <InfoTile label="العمر" value={age ? `${age} سنة` : "—"} />
         </div>
-
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
-          <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#10233d] px-3.5 py-2.5 text-white">
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold text-[#f0c014]">
-                رمز التعريف الخاص بالكابتن
-              </p>
-              <p dir="ltr" className="mt-0.5 font-mono text-sm font-extrabold tracking-wider">
-                {harfaaCode || "جارٍ التوليد…"}
-              </p>
-            </div>
-            {harfaaCode && (
-              <button
-                type="button"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(harfaaCode);
-                  setCopiedCode(true);
-                  window.setTimeout(() => setCopiedCode(false), 1800);
-                }}
-                className="harfaa-tap inline-flex h-9 items-center gap-1 rounded-xl bg-white/15 px-2.5 text-xs font-bold text-white"
-              >
-                {copiedCode ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                <span>{copiedCode ? "نُسخ" : "نسخ"}</span>
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#123a66]/5 px-3.5 py-2.5 ring-1 ring-[#123a66]/15">
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold text-[#123a66]">
-                الرقم الوطني (سري — يظهر لك ولإدارة حرفة فقط)
-              </p>
-              <p dir="ltr" className="mt-0.5 text-sm font-bold tracking-wider text-ink">
-                {nationalId
-                  ? showId
-                    ? normalizeDigits(nationalId)
-                    : maskNationalId(nationalId)
-                  : "لم يُدخل بعد"}
-              </p>
-            </div>
-            {nationalId && (
-              <button
-                type="button"
-                onClick={() => setShowId((v) => !v)}
-                className="harfaa-tap inline-flex h-9 items-center gap-1 rounded-xl bg-white px-2.5 text-xs font-bold text-[#123a66] ring-1 ring-line"
-              >
-                {showId ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                <span>{showId ? "إخفاء" : "عرض"}</span>
-              </button>
-            )}
-          </div>
-        </div>
         {record?.fileState === "soon" && (
-          <p className="mt-2 text-xs font-bold text-[#5c4100]">ملف الهوية ينتهي خلال أسبوعين. أكّد بياناتك لتجديده.</p>
+          <p className="mt-2 text-xs font-bold text-[#5c4100]">ملف التوثيق ينتهي خلال أسبوعين. أكّد بياناتك لتجديده.</p>
         )}
         {record?.fileState === "expired" && (
-          <p className="mt-2 text-xs font-bold text-[#9f1d1d]">ملف الهوية منتهٍ. لا تصلك طلبات جديدة حتى التجديد، والطلبات الجارية تكمل.</p>
+          <p className="mt-2 text-xs font-bold text-[#9f1d1d]">ملف التوثيق منتهٍ. لا تصلك طلبات جديدة حتى التجديد، والطلبات الجارية تكمل.</p>
         )}
       </section>
 
@@ -464,24 +428,6 @@ function CaptainProfileView({
               placeholder="مثال: علي حسن كريم العراقي"
               className="h-11 rounded-xl bg-sand/50 px-3 text-sm font-medium outline-none ring-1 ring-line focus:ring-[#146c36]"
             />
-          </label>
-
-          <label className="grid gap-1 text-xs font-bold">
-            <span>الرقم الوطني (١٢ رقماً — البطاقة الوطنية الموحدة)</span>
-            <input
-              value={nationalId}
-              onChange={(e) => setNationalId(normalizeDigits(e.target.value).slice(0, 12))}
-              inputMode="numeric"
-              dir="ltr"
-              readOnly={Boolean(record?.hasForm && normalizeDigits(nationalId).length === 12)}
-              placeholder="199512345678"
-              className="h-11 rounded-xl bg-sand/50 px-3 text-sm font-bold tracking-widest outline-none ring-1 ring-line focus:ring-[#146c36] read-only:opacity-80"
-            />
-            <span className="text-[11px] font-normal text-stone">
-              {record?.hasForm && normalizeDigits(nationalId).length === 12
-                ? "الرقم والرمز ثابتان. التعديل من المالك مع سبب مسجّل."
-                : "محفوظ بسرية تامة — لا يظهر للزبائن نهائياً."}
-            </span>
           </label>
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -821,8 +767,8 @@ function CustomerProfileView({
       <section className="rounded-[1.5rem] bg-[#10233d] p-4 text-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-[11px] font-bold text-[#f0c014]">رمز التعريف الخاص بالزبون</p>
-            <h3 className="mt-0.5 text-sm font-bold">معرّف حسابك لدى فريق حرفة</h3>
+            <p className="text-[11px] font-bold text-[#f0c014]">الرمز التعريفي الخاص بك</p>
+            <h3 className="mt-0.5 text-sm font-bold">معرّف حسابك الموحّد لدى فريق حرفة</h3>
           </div>
           {registered && customerCode && (
             <button
@@ -845,7 +791,7 @@ function CustomerProfileView({
           </p>
         </div>
         <p className="mt-2 text-xs leading-5 text-white/80">
-          هذا الرمز خاص بالزبون لتتعرف إدارة حرفة على جمهور التطبيق بسهولة، ولا يُطلب من الزبون رفع رقم وطني أو بطاقة هوية.
+          رمز تعريفي فريد للقراءة فقط — استخدمه عند مراسلة الدعم الفني للتعرف على حسابك بسرعة.
         </p>
       </section>
 

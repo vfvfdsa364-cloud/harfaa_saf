@@ -118,7 +118,7 @@ export function DeskCodes() {
                 }}
                 className="h-12 w-full rounded-xl bg-[#146c36] text-sm font-bold text-white"
               >
-                {row.purpose === "captain" ? "موافقة (سماح / تجاهل)" : "موافقة"}
+                موافقة
               </button>
               <button
                 type="button"

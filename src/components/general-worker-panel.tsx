@@ -45,22 +45,22 @@ export function GeneralWorkerPanel({ onQuoteChange }: Props) {
   return (
     <section
       aria-label="خيارات العامل العام"
-      className="grid gap-3 rounded-2xl bg-[#f4f8fc] p-3 text-[#10233d] ring-1 ring-[#8eb4d4]"
+      className="grid w-full min-w-0 gap-3 rounded-2xl bg-[#f4f8fc] p-3 text-[#10233d] ring-1 ring-[#8eb4d4]"
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
           <HardHat className="size-4 shrink-0 text-[#123a66]" />
-          <p className="text-xs font-extrabold text-[#10233d]">نظام العمل وعدد العمال</p>
+          <p className="min-w-0 truncate text-xs font-extrabold text-[#10233d]">نظام العمل وعدد العمال</p>
         </div>
-        <span className="rounded-lg bg-[#123a66] px-2 py-0.5 text-[11px] font-bold text-white">
+        <span className="shrink-0 rounded-lg bg-[#123a66] px-2 py-0.5 text-[11px] font-bold text-white">
           {quote.modeLabel} · {quote.workersLabel}
         </span>
       </div>
 
       {/* نظام العمل: يومية / ساعات / قطعية */}
-      <div className="grid gap-1.5">
+      <div className="grid min-w-0 gap-1.5">
         <p className="text-[11px] font-bold text-[#4e5d6e]">اختر نظام الحساب</p>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid w-full min-w-0 grid-cols-[repeat(3,minmax(0,1fr))] gap-1.5">
           {GENERAL_WORKER_MODES.map((item) => {
             const Icon = MODE_ICON[item.id];
             const active = mode === item.id;
@@ -71,17 +71,17 @@ export function GeneralWorkerPanel({ onQuoteChange }: Props) {
                 aria-pressed={active}
                 onClick={() => setMode(item.id)}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-2.5 text-center transition",
+                  "flex min-w-0 shrink flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-center transition",
                   active
                     ? "bg-[#146c36] text-white shadow-xs"
                     : "bg-white text-[#10233d] ring-1 ring-[#8eb4d4]",
                 )}
               >
                 <Icon className="size-4 shrink-0" />
-                <span className="text-xs font-extrabold leading-tight">{item.label}</span>
+                <span className="max-w-full truncate text-[11px] font-extrabold leading-tight sm:text-xs">{item.label}</span>
                 <span
                   className={cn(
-                    "text-[10px] font-semibold leading-tight",
+                    "max-w-full truncate text-[9px] font-semibold leading-tight sm:text-[10px]",
                     active ? "text-white/85" : "text-[#4e5d6e]",
                   )}
                 >
@@ -99,23 +99,23 @@ export function GeneralWorkerPanel({ onQuoteChange }: Props) {
 
       {/* عدد الساعات عند اختيار نظام الساعات */}
       {mode === "hourly" && (
-        <div className="grid gap-1.5 rounded-xl bg-white p-2.5 ring-1 ring-[#8eb4d4]/70">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1 text-xs font-bold text-[#10233d]">
-              <Clock className="size-3.5 text-[#123a66]" />
-              كم ساعة تحتاج؟
+        <div className="grid min-w-0 gap-1.5 rounded-xl bg-white p-2.5 ring-1 ring-[#8eb4d4]/70">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <span className="flex min-w-0 items-center gap-1 text-xs font-bold text-[#10233d]">
+              <Clock className="size-3.5 shrink-0 text-[#123a66]" />
+              <span className="truncate">كم ساعة تحتاج؟</span>
             </span>
-            <span className="text-xs font-extrabold text-[#123a66]">{quote.hoursLabel}</span>
+            <span className="shrink-0 text-xs font-extrabold text-[#123a66]">{quote.hoursLabel}</span>
           </div>
-          <div className="flex items-center justify-between gap-1.5">
-            <div className="flex flex-wrap gap-1.5">
+          <div className="flex min-w-0 items-center justify-between gap-1.5">
+            <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
               {GENERAL_WORKER_QUICK_HOURS.map((h) => (
                 <button
                   key={h}
                   type="button"
                   onClick={() => setHours(h)}
                   className={cn(
-                    "h-9 min-w-9 rounded-lg px-2 text-xs font-bold tabular-nums transition",
+                    "h-9 min-w-8 shrink rounded-lg px-2 text-xs font-bold tabular-nums transition",
                     hours === h
                       ? "bg-[#123a66] text-white"
                       : "bg-[#e7f1fa] text-[#10233d] ring-1 ring-[#8eb4d4]/60",
@@ -150,16 +150,16 @@ export function GeneralWorkerPanel({ onQuoteChange }: Props) {
       )}
 
       {/* كم عامل يحتاج الزبون */}
-      <div className="grid gap-1.5 rounded-xl bg-white p-2.5 ring-1 ring-[#8eb4d4]/70">
-        <div className="flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1 text-xs font-bold text-[#10233d]">
-            <Users className="size-3.5 text-[#146c36]" />
-            كم عامل تحتاج؟
+      <div className="grid min-w-0 gap-1.5 rounded-xl bg-white p-2.5 ring-1 ring-[#8eb4d4]/70">
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1 text-xs font-bold text-[#10233d]">
+            <Users className="size-3.5 shrink-0 text-[#146c36]" />
+            <span className="truncate">كم عامل تحتاج؟</span>
           </span>
-          <span className="text-xs font-extrabold text-[#146c36]">{quote.workersLabel}</span>
+          <span className="shrink-0 text-xs font-extrabold text-[#146c36]">{quote.workersLabel}</span>
         </div>
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="flex flex-wrap gap-1.5">
+        <div className="flex min-w-0 items-center justify-between gap-1.5">
+          <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
             {GENERAL_WORKER_QUICK_COUNTS.map((count) => (
               <button
                 key={count}
@@ -167,7 +167,7 @@ export function GeneralWorkerPanel({ onQuoteChange }: Props) {
                 aria-pressed={workers === count}
                 onClick={() => setWorkers(count)}
                 className={cn(
-                  "h-10 min-w-10 rounded-xl px-2.5 text-sm font-extrabold tabular-nums transition",
+                  "h-10 min-w-9 shrink rounded-xl px-2 text-sm font-extrabold tabular-nums transition",
                   workers === count
                     ? "bg-[#146c36] text-white shadow-xs"
                     : "bg-[#e7f1fa] text-[#10233d] ring-1 ring-[#8eb4d4]/60",
@@ -201,10 +201,10 @@ export function GeneralWorkerPanel({ onQuoteChange }: Props) {
       </div>
 
       {/* ملخص السعر التقديري */}
-      <div className="flex items-center justify-between gap-2 rounded-xl bg-[#10233d] px-3 py-2 text-white">
-        <div className="min-w-0">
-          <p className="text-[11px] font-bold text-white/80">{quote.billingSummary}</p>
-          <p className="text-[10px] text-white/65">
+      <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl bg-[#10233d] px-3 py-2 text-white">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[11px] font-bold text-white/80">{quote.billingSummary}</p>
+          <p className="truncate text-[10px] text-white/65">
             {quote.byTime ? "يعمل بعداد الوقت عند بدء الشغل" : "مبلغ مقطوع ثابت لا يتغير بالوقت"}
           </p>
         </div>

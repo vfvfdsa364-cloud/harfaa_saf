@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { toIraqiPhone } from "@/lib/phone";
-import { normalizeDigits } from "@/lib/captain-identity";
 
 function phoneOf(input: unknown) {
   const phone = toIraqiPhone((input as { phone?: string } | null)?.phone);
@@ -56,7 +55,7 @@ export const ownerCorrectNationalId = createServerFn({ method: "POST" })
     const row = (input ?? {}) as { phone?: string; nationalId?: string; reason?: string };
     return {
       phone: phoneOf(row),
-      nationalId: normalizeDigits(String(row.nationalId ?? "")).slice(0, 12),
+      nationalId: String(row.nationalId ?? "").slice(0, 12),
       reason: String(row.reason ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 300),
     };
   })

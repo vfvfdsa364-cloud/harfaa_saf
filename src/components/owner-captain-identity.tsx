@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, Copy, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { cityName, Empty, tradeName, when } from "@/components/owner-desk";
 import { cn } from "@/lib/cn";
@@ -7,7 +7,6 @@ import {
   listOwnerCaptainIdentityForms,
   type CaptainIdentityRecord,
 } from "@/lib/profile-support";
-import { revealNationalId } from "@/lib/identity-desk";
 
 type FilterKey = "NEEDS_REVIEW" | "AUTO_APPROVED" | "APPROVED" | "REJECTED" | "ALL";
 
@@ -33,7 +32,7 @@ export function OwnerCaptainIdentityQueue() {
   const [filter, setFilter] = useState<FilterKey>("ALL");
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [statusMsg, setStatusMsg] = useState("");
-  const [openId, setOpenId] = useState<Record<string, string>>({});
+  const [copiedPhone, setCopiedPhone] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -108,7 +107,7 @@ export function OwnerCaptainIdentityQueue() {
             <ShieldCheck className="size-5" />
           </span>
           <div>
-            <h2 className="text-sm font-bold">استمارات الاسم الصريح والرقم الوطني (للكباتن فقط)</h2>
+            <h2 className="text-sm font-bold">استمارات الاسم الصريح والملف الشخصي (للكباتن فقط)</h2>
             <p className="mt-0.5 text-xs leading-5 text-stone">
               الاستمارة الصحيحة والكاملة تُقبل تلقائياً وتظهر هنا، أما الاستمارة التي فيها نقص أو خلل فتتوقف للفحص والموافقة النهائية.
             </p>
@@ -189,34 +188,31 @@ export function OwnerCaptainIdentityQueue() {
                 <div className="border-t border-[#10233d]/8 px-3.5 pb-3.5">
 
                 <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-xs">
-                  <p className="rounded-xl bg-[#10233d]/5 px-2.5 py-1.5 ring-1 ring-[#123a66]/20">
-                    <span className="font-semibold text-[#123a66]">رمز التعريف: </span>
-                    <span dir="ltr" className="font-mono font-extrabold tracking-wider text-[#10233d]">
-                      {row.harfaaCode || "—"}
-                    </span>
-                  </p>
-                  <p className="rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-line/60">
-                    <span className="text-stone">الرقم الوطني: </span>
-                    <span dir="ltr" className="font-bold tracking-wider">
-                      {openId[row.phone] || row.nationalId || "غير مسجّل"}
-                    </span>
-                    {row.nationalId && !openId[row.phone] && (
+                  <div className="col-span-2 flex items-center justify-between gap-2 rounded-xl bg-[#10233d]/5 px-2.5 py-1.5 ring-1 ring-[#123a66]/20">
+                    <p className="min-w-0 truncate">
+                      <span className="font-semibold text-[#123a66]">الرمز التعريفي: </span>
+                      <span dir="ltr" className="font-mono font-extrabold tracking-wider text-[#10233d]">
+                        {row.harfaaCode || "—"}
+                      </span>
+                    </p>
+                    {row.harfaaCode && (
                       <button
                         type="button"
-                        className="ms-1 font-bold text-ink underline"
                         onClick={() => {
-                          void revealNationalId({ data: { phone: row.phone } })
-                            .then((data) => setOpenId((prev) => ({ ...prev, [row.phone]: data.nationalId })))
-                            .catch((reason) => setStatusMsg(reason instanceof Error ? reason.message : "تعذر عرض الرقم."));
+                          void navigator.clipboard?.writeText(row.harfaaCode ?? "");
+                          setCopiedPhone(row.phone);
+                          window.setTimeout(() => setCopiedPhone(""), 1500);
                         }}
+                        className="inline-flex h-6 shrink-0 items-center gap-1 rounded-lg bg-[#10233d] px-2 text-[10px] font-bold text-white"
                       >
-                        عرض
+                        {copiedPhone === row.phone ? <Check className="size-3" /> : <Copy className="size-3" />}
+                        <span>{copiedPhone === row.phone ? "نُسخ" : "نسخ"}</span>
                       </button>
                     )}
-                  </p>
+                  </div>
                   {row.publicCode && (
                     <p className="rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-line/60">
-                      <span className="text-stone">الرمز: </span>
+                      <span className="text-stone">رمز الملف: </span>
                       <span dir="ltr" className="font-bold">{row.publicCode}</span>
                     </p>
                   )}

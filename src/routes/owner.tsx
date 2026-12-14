@@ -21,7 +21,6 @@ import { OwnerIdentityDesk } from "@/components/owner-identity-desk";
 import { OwnerSupportInbox } from "@/components/owner-support-inbox";
 import { OwnerSecurityFortress } from "@/components/owner-security-fortress";
 import { OwnerResidentVerifications } from "@/components/owner-resident-verifications";
-import { OwnerOfficialIdQueue } from "@/components/owner-official-id-queue";
 import { OwnerDisputesGuard } from "@/components/owner-disputes-guard";
 import { OwnerRadioDesk } from "@/components/owner-radio-desk";
 import { ownerLockAccount } from "@/lib/access";
@@ -601,7 +600,7 @@ function OwnerPage() {
                 onClick={() => setTab("captains")}
                 className="rounded-2xl bg-sand/50 px-3 py-2 text-start ring-1 ring-line"
               >
-                <span className="block text-stone">الكباتن (HRF-K)</span>
+                <span className="block text-stone">الكباتن (HRF)</span>
                 <span className="mt-0.5 block text-base font-bold text-ink">{num(brief.audience?.captains ?? captains.length)}</span>
               </button>
               <button
@@ -609,7 +608,7 @@ function OwnerPage() {
                 onClick={() => setTab("customers")}
                 className="rounded-2xl bg-sand/50 px-3 py-2 text-start ring-1 ring-line"
               >
-                <span className="block text-stone">الزبائن (HRF-U)</span>
+                <span className="block text-stone">الزبائن (HRF)</span>
                 <span className="mt-0.5 block text-base font-bold text-ink">{num(brief.audience?.customers ?? customers.length)}</span>
               </button>
             </div>
@@ -618,7 +617,6 @@ function OwnerPage() {
           <RaidList rows={raids} />
           <RevisionQueue />
           <OwnerCaptainIdentityQueue />
-          <OwnerOfficialIdQueue />
           <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
             <h2 className="text-sm font-bold">الرسم البياني للطلبات</h2>
             <DemandChart brief={brief} />
@@ -661,7 +659,6 @@ function OwnerPage() {
         <>
           <OwnerIdentityDesk />
           <OwnerCaptainIdentityQueue />
-          <OwnerOfficialIdQueue roleFilter="captain" />
           <RevisionQueue />
           <FileQueue
             files={files}
@@ -681,7 +678,7 @@ function OwnerPage() {
           empty="لا يوجد حرفي مسجّل. لا تُضاف أسماء وهمية. انتظر الاستمارة ثم وافق عليها."
           facets={[tradeFacet, { id: "city", label: "كل المحافظات", get: (row) => row.city, options: [...new Set(captains.map((row) => row.city))].filter(Boolean).map((id) => ({ id, label: cityName(id) })) }]}
           columns={[
-            { id: "harfaaCode", label: "رمز التعريف", value: (row) => row.harfaaCode || "—", node: (row) => <span dir="ltr" className="font-mono font-bold text-[#10233d]">{row.harfaaCode || "—"}</span> },
+            { id: "harfaaCode", label: "الرمز التعريفي", value: (row) => row.harfaaCode || "—", node: (row) => <span dir="ltr" className="font-mono font-bold text-[#10233d]">{row.harfaaCode || "—"}</span> },
             { id: "name", label: "الاسم", value: (row) => row.name, node: (row) => <button type="button" className="font-bold text-sand underline" onClick={() => setPerson(row.phone)}>{row.name}{row.fitness === "بانتظار الموافقة" ? " · بانتظار الموافقة" : row.fitness === "ظاهر للزبائن" ? " · ظاهر" : ""}</button> },
             { id: "phone", label: "الهاتف", value: (row) => row.phone },
             { id: "trade", label: "الحرفة", value: (row) => tradeName(row.trade) },
@@ -702,7 +699,7 @@ function OwnerPage() {
           empty="لا يوجد زبون مسجّل. لا تُضاف أسماء وهمية. انتظر الاستمارة ثم وافق عليها."
           facets={[{ id: "city", label: "كل المحافظات", get: (row) => row.city, options: [...new Set(customers.map((row) => row.city))].filter(Boolean).map((id) => ({ id, label: cityName(id) })) }]}
           columns={[
-            { id: "harfaaCode", label: "رمز التعريف", value: (row) => row.harfaaCode || "—", node: (row) => <span dir="ltr" className="font-mono font-bold text-[#10233d]">{row.harfaaCode || "—"}</span> },
+            { id: "harfaaCode", label: "الرمز التعريفي", value: (row) => row.harfaaCode || "—", node: (row) => <span dir="ltr" className="font-mono font-bold text-[#10233d]">{row.harfaaCode || "—"}</span> },
             { id: "name", label: "الاسم", value: (row) => row.name, node: (row) => <button type="button" className="font-bold text-sand underline" onClick={() => setPerson(row.phone)}>{row.name}{row.fitness === "بانتظار الموافقة" ? " · بانتظار الموافقة" : ""}</button> },
             { id: "phone", label: "الهاتف", value: (row) => row.phone, node: (row) => <span dir="ltr" className="font-bold">{row.phone}</span> },
             { id: "address", label: "العنوان", value: (row) => row.address || "—" },
@@ -1323,7 +1320,7 @@ function CaptainSheet({ person, brief, jobs, receipts, onClose, onBan, onTrash, 
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
           <p className="col-span-2 rounded-2xl bg-[#10233d] px-3 py-2 text-white">
-            <span className="text-xs font-bold text-[#f0c014]">رمز التعريف الخاص: </span>
+            <span className="text-xs font-bold text-[#f0c014]">الرمز التعريفي: </span>
             <span dir="ltr" className="font-mono font-extrabold tracking-wider">{person.harfaaCode || "—"}</span>
           </p>
           <p className="rounded-2xl bg-sand/5 p-2">العنوان: {file?.address || person.address || "غير مكتوب"}</p>

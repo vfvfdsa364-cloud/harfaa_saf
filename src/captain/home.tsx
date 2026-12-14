@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Navigation } from "lucide-react";
+import { Check, Copy, Navigation } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CaptainJobCard } from "@/captain/job-card";
 import { CaptainMatch, CaptainReadiness } from "@/components/match-desk";
@@ -18,7 +18,6 @@ import { enableCaptainPush } from "@/lib/wake-push";
 import { useBoardCopy } from "@/lib/board-copy";
 import { wazeNav } from "@/lib/geo";
 import { captainFormWarn } from "@/lib/form-warn";
-import { OfficialIdWarningBanner, useOfficialIdStatus } from "@/components/official-id-notice";
 import { captainDeviceKey, deviceKey } from "@/lib/device-key";
 import { keepInstallPrompt, openInPhoneBrowser, type InstallPrompt } from "@/lib/pwa-install";
 import { readMyHarfaaCode } from "@/lib/harfaa-code";
@@ -160,7 +159,6 @@ function Board({ captain }: { captain: CaptainProfile }) {
   const jobs = useApp((s) => s.captainJobs).filter((job) => job.status !== "new" && sameTrade(job.tradeId, captain.tradeId));
   const hidden = useApp((s) => s.hidden);
   const setAvailable = useApp((s) => s.setAvailable);
-  const { status: officialIdStatus } = useOfficialIdStatus(captain.phone, "captain");
   const [harfaaCode, setHarfaaCode] = useState("");
   useEffect(() => {
     let stop = false;
@@ -189,11 +187,6 @@ function Board({ captain }: { captain: CaptainProfile }) {
     <Shell>
       <DayNote role="captain" />
       <FormAlert text={captainFormWarn(captain)} />
-      {officialIdStatus?.showWarning && (
-        <div className="mb-3">
-          <OfficialIdWarningBanner status={officialIdStatus} compact />
-        </div>
-      )}
       <CaptainReadiness />
       <section className="overflow-hidden rounded-2xl bg-[#1c1712] text-[#fff8f4] shadow-sm">
         <div className="flex items-center justify-between gap-3 p-3">
@@ -256,7 +249,7 @@ export function CaptainDesk() {
   const jobRows = useApp((s) => s.captainJobs);
   const [offerOpen, setOfferOpen] = useState(false);
   const [harfaaCode, setHarfaaCode] = useState("");
-  const [maskedNid, setMaskedNid] = useState("");
+  const [copiedCode, setCopiedCode] = useState(false);
   useEffect(() => {
     if (!captain?.phone) return;
     let stop = false;
@@ -268,7 +261,6 @@ export function CaptainDesk() {
       .then((res) => {
         if (stop) return;
         if (res.code) setHarfaaCode(res.code);
-        if (res.maskedNationalId) setMaskedNid(res.maskedNationalId);
       })
       .catch(() => undefined);
     return () => {
@@ -291,18 +283,23 @@ export function CaptainDesk() {
         <summary className="cursor-pointer list-none px-4 py-3 text-sm font-bold [&::-webkit-details-marker]:hidden">بياناتي</summary>
         <div className="border-t border-white/10 px-4 py-3 text-sm">
           <p className="text-white/70">{yearsLabel(captain.years)} · من {iqd(captain.price)} · مستوى {arNum(captain.level ?? 1)}</p>
-          {(harfaaCode || maskedNid) && (
-            <div className="mt-2 flex flex-wrap gap-2 text-xs">
-              {harfaaCode && (
-                <span className="rounded-lg bg-white/10 px-2 py-1 font-bold text-[#f0c014]">
-                  رمز التعريف: <span dir="ltr" className="font-mono">{harfaaCode}</span>
-                </span>
-              )}
-              {maskedNid && (
-                <span className="rounded-lg bg-white/10 px-2 py-1 text-white/85">
-                  الرقم الوطني: <span dir="ltr" className="font-mono">{maskedNid}</span>
-                </span>
-              )}
+          {harfaaCode && (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/10 px-3 py-2 text-xs">
+              <span className="font-bold text-[#f0c014]">
+                الرمز التعريفي: <span dir="ltr" className="font-mono">{harfaaCode}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(harfaaCode);
+                  setCopiedCode(true);
+                  window.setTimeout(() => setCopiedCode(false), 1800);
+                }}
+                className="inline-flex h-7 items-center gap-1 rounded-lg bg-white/15 px-2 text-[11px] font-bold text-white"
+              >
+                {copiedCode ? <Check className="size-3" /> : <Copy className="size-3" />}
+                <span>{copiedCode ? "نُسخ" : "نسخ"}</span>
+              </button>
             </div>
           )}
           <p className="mt-1 text-xs text-white/60">رقمك مخفي بعد التسجيل. الاتصال من داخل الطلب فقط.</p>

@@ -327,6 +327,8 @@ async function reviveApproved(sql: Awaited<ReturnType<typeof db>>, phone: string
       trashed_at = null,
       updated_at = ${now}
   `;
+  const { ensureMemberHarfaaCodeServer } = await import("@/lib/harfaa-code.server");
+  await ensureMemberHarfaaCodeServer(sql, phone, role, now).catch(() => "");
   return adoptMemberDevice(sql, phone, keyHash);
 }
 
@@ -622,8 +624,6 @@ async function openIfComplete(
     if (!isRealPersonName(name)) return false;
     const facts = await captainFacts(String(form?.address ?? ""));
     if (facts.gaps.length) return false;
-    const { hasCaptainOfficialIdOrTeamBypassServer } = await import("@/lib/official-id-guard.server");
-    if (!(await hasCaptainOfficialIdOrTeamBypassServer(sql, phone))) return false;
   }
   await sealRegistration(sql, { phone, purpose }, deviceKey);
   await sql`update desk_codes set reviewed_at = null where phone = ${phone} and purpose = ${purpose} and coalesce(reviewed_at, 0) <= 0`;
@@ -826,6 +826,8 @@ export async function settleCaptainForms(sql: Awaited<ReturnType<typeof db>>, fo
           trashed_at = null,
           updated_at = ${now}
       `;
+      const { ensureMemberHarfaaCodeServer } = await import("@/lib/harfaa-code.server");
+      await ensureMemberHarfaaCodeServer(sql, row.phone, "captain", now).catch(() => "");
     }
     settleSweep.set(sql, { at: Date.now() });
   })().catch((err) => {
@@ -996,40 +998,6 @@ export async function approveDeskCode(data: { phone: string; purpose: "customer"
   if (await getForeignVerificationBlock(sql, data.phone)) {
     throw new Error("هذا الحساب لمقيم أو أجنبي — راجعه ووافق عليه من تبويب «توثيق الأجانب» بعد فحص الوثائق.");
   }
-  if (data.purpose === "captain") {
-    const { ensureOfficialNationalIdSchema } = await import("@/lib/official-id-guard.server");
-    const { OFFICIAL_ID_GRACE_MS } = await import("@/lib/official-id-guard");
-    await ensureOfficialNationalIdSchema(sql);
-    const now = Date.now();
-    await sql`
-      insert into user_national_id_records (
-        phone, role, registered_at, deadline_at, team_allowed, team_allowed_at, team_allowed_note, updated_at
-      ) values (
-        ${data.phone}, 'captain', ${now}, ${now + OFFICIAL_ID_GRACE_MS}, true, ${now}, ${"تجاهل الموافقة / سماح فريق حرفة"}, ${now}
-      )
-      on conflict (phone) do update set
-        role = 'captain',
-        team_allowed = case
-          when user_national_id_records.status in ('submitted', 'approved')
-           and coalesce(user_national_id_records.national_id_encrypted, '') <> ''
-          then user_national_id_records.team_allowed
-          else true
-        end,
-        team_allowed_at = case
-          when user_national_id_records.status in ('submitted', 'approved')
-           and coalesce(user_national_id_records.national_id_encrypted, '') <> ''
-          then user_national_id_records.team_allowed_at
-          else ${now}
-        end,
-        team_allowed_note = case
-          when user_national_id_records.status in ('submitted', 'approved')
-           and coalesce(user_national_id_records.national_id_encrypted, '') <> ''
-          then user_national_id_records.team_allowed_note
-          else ${"تجاهل الموافقة / سماح فريق حرفة"}
-        end,
-        updated_at = ${now}
-    `;
-  }
   const saved = await sealRegistration(sql, data);
   await sql`update desk_codes set reviewed_at = ${saved.now} where phone = ${data.phone} and purpose = ${data.purpose}`;
   const body = "تمت الموافقة على انضمامك لعائلة حرفة بنجاح";
@@ -1135,8 +1103,6 @@ export async function sendAccessCode(data: {
   address?: string;
   revise?: boolean;
   nationalityType?: "iraqi" | "foreign";
-  captainNationalId?: string;
-  captainNationalIdImagePath?: string;
   resident?: {
     passportNumber?: string;
     residencyExpiryDate?: string;
@@ -1234,28 +1200,12 @@ export async function sendAccessCode(data: {
     } else if (nationalityType === "iraqi") {
       const { clearForeignVerificationIfIraqi } = await import("@/lib/resident-verification.server");
       await clearForeignVerificationIfIraqi(sql, data.phone);
-      if (data.purpose === "captain" && !data.revise && (data.captainNationalId || data.captainNationalIdImagePath)) {
-        const { attachCaptainNationalIdDuringRegistrationServer } = await import("@/lib/official-id-guard.server");
-        await attachCaptainNationalIdDuringRegistrationServer(sql, {
-          phone: data.phone,
-          deviceHash,
-          nationalId: String(data.captainNationalId ?? ""),
-          nationalIdImagePath: String(data.captainNationalIdImagePath ?? ""),
-          nowMs: now,
-        });
-      }
     }
     if (nationalityType === "iraqi" && !data.revise && desk?.approved_at && !desk.rejected_at && sms && !sms.used_at && Number(sms.expires_at) > now) {
-      const captainCanOpen =
-        data.purpose !== "captain"
-          ? true
-          : await (await import("@/lib/official-id-guard.server")).hasCaptainOfficialIdOrTeamBypassServer(sql, data.phone, now);
-      if (captainCanOpen) {
-        if (deviceHash && !desk.device_hash) {
-          await sql`update desk_codes set device_hash = ${deviceHash} where phone = ${data.phone} and purpose = ${data.purpose} and device_hash = ''`;
-        }
-        return { ok: true as const, state: "approved" as const, code: desk.code || "000000", retryAt: now, expiresAt: Number(sms.expires_at), harfaaCode };
+      if (deviceHash && !desk.device_hash) {
+        await sql`update desk_codes set device_hash = ${deviceHash} where phone = ${data.phone} and purpose = ${data.purpose} and device_hash = ''`;
       }
+      return { ok: true as const, state: "approved" as const, code: desk.code || "000000", retryAt: now, expiresAt: Number(sms.expires_at), harfaaCode };
     }
     const code = /^\d{6}$/.test(String(desk?.code ?? "")) && sms && !sms.used_at ? String(desk?.code) : /^\d{6}$/.test(data.code ?? "") ? String(data.code) : randomInt(0, 1_000_000).toString().padStart(6, "0");
     const remind = !data.revise && Boolean(desk && deskOpen(desk.approved_at, desk.rejected_at));
@@ -1295,28 +1245,6 @@ export async function sendAccessCode(data: {
         expiresAt: now + CODE_MS,
         harfaaCode,
       };
-    }
-    if (captain) {
-      const { hasCaptainOfficialIdOrTeamBypassServer } = await import("@/lib/official-id-guard.server");
-      const captainAllowedNow = await hasCaptainOfficialIdOrTeamBypassServer(sql, data.phone, now);
-      if (!captainAllowedNow) {
-        // Captain without National ID stays closed/pending until they attach National ID or Harfaa team allows/ignores approval
-        await sql`update desk_codes set approved_at = null, rejected_at = null, reviewed_at = null, fix_at = null where phone = ${data.phone} and purpose = 'captain'`;
-        void import("@/lib/push-dispatch.server")
-          .then(({ alertPhones }) => import("@/lib/admin-phone.server").then(({ ADMIN_PHONE }) => alertPhones([ADMIN_PHONE], {
-            title: "كابتن بانتظار الرقم الوطني أو السماح",
-            body: `${who} سجّل ككابتن بدون إرفاق الرقم الوطني. يبقى حسابه مغلقاً حتى يرفع الرقم الوطني أو يسمح فريق حرفة له.`,
-            url: "/owner",
-          })))
-          .catch(() => undefined);
-        return {
-          ok: true as const,
-          state: "pending" as const,
-          retryAt: now,
-          expiresAt: now + CODE_MS,
-          harfaaCode,
-        };
-      }
     }
     const saved = await sealRegistration(sql, data, data.deviceKey || undefined);
     await sql`update desk_codes set reviewed_at = null, fix_at = null where phone = ${data.phone} and purpose = ${data.purpose}`;

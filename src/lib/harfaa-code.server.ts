@@ -1,22 +1,21 @@
 import { createHash, randomInt } from "node:crypto";
-import type { Sql } from "@/lib/db";
-import { oncePerDb } from "@/lib/db-once";
-import { toIraqiPhone } from "@/lib/phone";
-import { maskNationalId, validateIraqiNationalId } from "@/lib/captain-identity";
+import type { Sql } from "./db.ts";
+import { oncePerDb } from "./db-once.ts";
+import { toIraqiPhone } from "./phone.ts";
 
 export type HarfaaMemberRole = "captain" | "customer";
 
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_LENGTH = 6;
+export const USER_CODE_RE = /^HRF-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/;
 const schemaReady = new WeakMap<object, Promise<void>>();
 
-export function generateCandidateHarfaaCode(role: HarfaaMemberRole): string {
-  const prefix = role === "captain" ? "HRF-K-" : "HRF-U-";
+export function generateCandidateHarfaaCode(_role?: HarfaaMemberRole): string {
   let body = "";
   for (let i = 0; i < CODE_LENGTH; i += 1) {
     body += CODE_ALPHABET[randomInt(0, CODE_ALPHABET.length)];
   }
-  return `${prefix}${body}`;
+  return `HRF-${body}`;
 }
 
 export async function ensureHarfaaCodeSchema(sql: Sql): Promise<void> {
@@ -32,13 +31,45 @@ export async function ensureHarfaaCodeSchema(sql: Sql): Promise<void> {
     `;
     await sql`create index if not exists harfaa_member_codes_code_idx on harfaa_member_codes (code)`;
     await sql`create index if not exists harfaa_member_codes_role_created_idx on harfaa_member_codes (role, created_at desc)`;
+    await sql`alter table members add column if not exists user_code text`.catch(() => undefined);
+    await sql`
+      create unique index if not exists members_user_code_uidx
+      on members (user_code)
+      where user_code is not null and user_code <> ''
+    `.catch(() => undefined);
   });
+}
+
+async function syncCodeToMemberAndDesk(
+  sql: Sql,
+  phone: string,
+  role: HarfaaMemberRole,
+  code: string,
+  nowMs: number,
+): Promise<void> {
+  await sql`
+    update members
+    set user_code = ${code}
+    where phone = ${phone}
+      and (user_code is null or user_code = '' or user_code !~ '^HRF-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$')
+  `.catch(() => undefined);
+
+  await sql`
+    insert into harfaa_member_codes (phone, role, code, created_at)
+    values (${phone}, ${role}, ${code}, ${nowMs})
+    on conflict (phone, role) do update set
+      code = case
+        when harfaa_member_codes.code !~ '^HRF-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$'
+        then excluded.code
+        else harfaa_member_codes.code
+      end
+  `.catch(() => undefined);
 }
 
 export async function ensureMemberHarfaaCodeServer(
   sql: Sql,
   phoneRaw: string,
-  role: HarfaaMemberRole,
+  role: HarfaaMemberRole = "customer",
   nowMs = Date.now(),
 ): Promise<string> {
   const phone = toIraqiPhone(phoneRaw);
@@ -47,45 +78,92 @@ export async function ensureMemberHarfaaCodeServer(
 
   await ensureHarfaaCodeSchema(sql);
 
+  const memberRow = await sql<{ user_code: string | null }>`
+    select user_code from members
+    where phone = ${phone}
+    limit 1
+  `.catch(() => []);
+  const memberCode = String(memberRow[0]?.user_code ?? "").trim();
+  if (USER_CODE_RE.test(memberCode)) {
+    await syncCodeToMemberAndDesk(sql, phone, cleanRole, memberCode, nowMs);
+    return memberCode;
+  }
+
   const existing = await sql<{ code: string }>`
     select code from harfaa_member_codes
     where phone = ${phone} and role = ${cleanRole}
     limit 1
-  `;
-  if (existing[0]?.code) return existing[0].code;
+  `.catch(() => []);
+  const existingCode = String(existing[0]?.code ?? "").trim();
+  if (USER_CODE_RE.test(existingCode)) {
+    const takenByOther = await sql<{ phone: string }>`
+      select phone from members where user_code = ${existingCode} and phone <> ${phone} limit 1
+    `.catch(() => []);
+    if (!takenByOther[0]) {
+      await syncCodeToMemberAndDesk(sql, phone, cleanRole, existingCode, nowMs);
+      return existingCode;
+    }
+  }
 
-  for (let attempt = 0; attempt < 10; attempt += 1) {
+  for (let attempt = 0; attempt < 15; attempt += 1) {
     const candidate = generateCandidateHarfaaCode(cleanRole);
     try {
-      const inserted = await sql<{ code: string }>`
+      const collisionMember = await sql<{ phone: string }>`
+        select phone from members where user_code = ${candidate} limit 1
+      `.catch(() => []);
+      if (collisionMember[0]) continue;
+
+      const collisionCode = await sql<{ phone: string }>`
+        select phone from harfaa_member_codes where code = ${candidate} limit 1
+      `.catch(() => []);
+      if (collisionCode[0]) continue;
+
+      await sql`
+        update members
+        set user_code = ${candidate}
+        where phone = ${phone}
+          and (user_code is null or user_code = '' or user_code !~ '^HRF-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$')
+      `.catch(() => undefined);
+
+      await sql`
         insert into harfaa_member_codes (phone, role, code, created_at)
         values (${phone}, ${cleanRole}, ${candidate}, ${nowMs})
-        on conflict (phone, role) do nothing
-        returning code
+        on conflict (phone, role) do update set
+          code = case
+            when harfaa_member_codes.code !~ '^HRF-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$'
+            then excluded.code
+            else harfaa_member_codes.code
+          end
       `;
-      if (inserted[0]?.code) return inserted[0].code;
-      const raced = await sql<{ code: string }>`
-        select code from harfaa_member_codes
-        where phone = ${phone} and role = ${cleanRole}
-        limit 1
-      `;
-      if (raced[0]?.code) return raced[0].code;
+
+      const freshMember = await sql<{ user_code: string | null }>`
+        select user_code from members where phone = ${phone} limit 1
+      `.catch(() => []);
+      const finalMemberCode = String(freshMember[0]?.user_code ?? "").trim();
+      if (USER_CODE_RE.test(finalMemberCode)) return finalMemberCode;
+
+      const freshDesk = await sql<{ code: string }>`
+        select code from harfaa_member_codes where phone = ${phone} and role = ${cleanRole} limit 1
+      `.catch(() => []);
+      const finalDeskCode = String(freshDesk[0]?.code ?? "").trim();
+      if (USER_CODE_RE.test(finalDeskCode)) return finalDeskCode;
+
+      return candidate;
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       if (/unique|duplicate|23505/i.test(msg)) {
-        const current = await sql<{ code: string }>`
-          select code from harfaa_member_codes
-          where phone = ${phone} and role = ${cleanRole}
-          limit 1
+        const currentMember = await sql<{ user_code: string | null }>`
+          select user_code from members where phone = ${phone} limit 1
         `.catch(() => []);
-        if (current[0]?.code) return current[0].code;
+        const foundMemberCode = String(currentMember[0]?.user_code ?? "").trim();
+        if (USER_CODE_RE.test(foundMemberCode)) return foundMemberCode;
         continue;
       }
       throw error;
     }
   }
 
-  throw new Error("تعذر توليد رمز التعريف حالياً.");
+  throw new Error("تعذر توليد الرمز التعريفي حالياً.");
 }
 
 export async function backfillMissingHarfaaCodesServer(
@@ -100,8 +178,14 @@ export async function backfillMissingHarfaaCodesServer(
     left join harfaa_member_codes c
       on c.phone = m.phone and c.role = m.role
     where m.trashed_at is null
-      and m.role in ('captain', 'customer')
-      and c.code is null
+      and m.role in ('captain', 'customer', 'owner')
+      and (
+        m.user_code is null
+        or m.user_code = ''
+        or m.user_code !~ '^HRF-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$'
+        or c.code is null
+        or c.code !~ '^HRF-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$'
+      )
     limit 500
   `.catch(() => []);
 
@@ -122,7 +206,7 @@ export async function backfillMissingHarfaaCodesServer(
       on c.phone = d.phone and c.role = d.purpose
     where d.purpose in ('captain', 'customer')
       and coalesce(d.rejected_at, 0) <= 0
-      and c.code is null
+      and (c.code is null or c.code !~ '^HRF-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$')
     limit 500
   `.catch(() => []);
 
@@ -139,20 +223,39 @@ export async function backfillMissingHarfaaCodesServer(
 
 export async function getHarfaaCodesMapServer(sql: Sql): Promise<Map<string, string>> {
   await ensureHarfaaCodeSchema(sql);
-  const rows = await sql<{ phone: string; role: string; code: string }>`
+  const map = new Map<string, string>();
+
+  const deskRows = await sql<{ phone: string; role: string; code: string }>`
     select phone, role, code
     from harfaa_member_codes
     order by created_at desc
     limit 3000
   `.catch(() => []);
-  const map = new Map<string, string>();
-  for (const row of rows) {
+  for (const row of deskRows) {
     const cleanPhone = toIraqiPhone(row.phone) || String(row.phone ?? "").replace(/\s/g, "");
     const cleanRole: HarfaaMemberRole = row.role === "captain" ? "captain" : "customer";
-    if (cleanPhone && row.code) {
-      map.set(`${cleanPhone}:${cleanRole}`, row.code);
+    const code = String(row.code ?? "").trim();
+    if (cleanPhone && code) {
+      map.set(`${cleanPhone}:${cleanRole}`, code);
     }
   }
+
+  const memberRows = await sql<{ phone: string; role: string; user_code: string | null }>`
+    select phone, role, user_code
+    from members
+    where user_code is not null and user_code <> ''
+    limit 3000
+  `.catch(() => []);
+  for (const row of memberRows) {
+    const cleanPhone = toIraqiPhone(row.phone) || String(row.phone ?? "").replace(/\s/g, "");
+    const cleanRole: HarfaaMemberRole = row.role === "captain" ? "captain" : "customer";
+    const code = String(row.user_code ?? "").trim();
+    if (cleanPhone && USER_CODE_RE.test(code)) {
+      map.set(`${cleanPhone}:${cleanRole}`, code);
+      map.set(cleanPhone, code);
+    }
+  }
+
   return map;
 }
 
@@ -164,7 +267,7 @@ export async function readMyHarfaaCodeServer(input: {
   phone: string;
   role: HarfaaMemberRole;
   code: string;
-  maskedNationalId: string;
+  userCode: string;
 }> {
   const cleanPhone = toIraqiPhone(input.phone);
   const cleanRole: HarfaaMemberRole = input.role === "captain" ? "captain" : "customer";
@@ -193,7 +296,6 @@ export async function readMyHarfaaCodeServer(input: {
         const act = await requireActor(deviceKey, cleanPhone);
         verifiedPhone = act.phone;
       } catch {
-        // Also allow pending registration on the same bound device to read its own code
         await deskReady(sql);
         const deskRows = await sql<{ phone: string }>`
           select phone from desk_codes
@@ -216,32 +318,10 @@ export async function readMyHarfaaCodeServer(input: {
 
   const code = await ensureMemberHarfaaCodeServer(sql, verifiedPhone, cleanRole);
 
-  let maskedNationalId = "";
-  if (cleanRole === "captain") {
-    const nidRows = await sql<{ national_id_masked: string }>`
-      select national_id_masked
-      from user_national_id_records
-      where phone = ${verifiedPhone}
-      limit 1
-    `.catch(() => []);
-    maskedNationalId = String(nidRows[0]?.national_id_masked ?? "").trim();
-    if (!maskedNationalId) {
-      const formRows = await sql<{ national_id: string }>`
-        select national_id
-        from captain_identity_forms
-        where phone = ${verifiedPhone}
-        limit 1
-      `.catch(() => []);
-      if (formRows[0]?.national_id && validateIraqiNationalId(formRows[0].national_id).ok) {
-        maskedNationalId = maskNationalId(formRows[0].national_id);
-      }
-    }
-  }
-
   return {
     phone: verifiedPhone,
     role: cleanRole,
     code,
-    maskedNationalId,
+    userCode: code,
   };
 }

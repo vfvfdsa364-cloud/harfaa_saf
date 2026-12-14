@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { toIraqiPhone } from "@/lib/phone";
-import { normalizeDigits } from "@/lib/captain-identity";
 
 export type { OfficialIdPhase, OfficialIdRecordStatus, OfficialIdStatusView } from "@/lib/official-id-guard";
 export type { OwnerOfficialIdItem } from "@/lib/official-id-guard.server";
@@ -23,8 +22,6 @@ export const submitMyOfficialNationalId = createServerFn({ method: "POST" })
     const row = (input ?? {}) as {
       phone?: string;
       deviceKey?: string;
-      nationalId?: string;
-      nationalIdImagePath?: string;
     };
     const phone = toIraqiPhone(row.phone);
     if (!phone) throw new Error("رقم الهاتف غير صالح.");
@@ -35,8 +32,6 @@ export const submitMyOfficialNationalId = createServerFn({ method: "POST" })
     return {
       phone,
       deviceKey,
-      nationalId: normalizeDigits(String(row.nationalId ?? "")).slice(0, 16),
-      nationalIdImagePath: String(row.nationalIdImagePath ?? "").trim().slice(0, 180),
     };
   })
   .handler(async ({ data }) => {

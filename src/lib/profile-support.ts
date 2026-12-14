@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { toIraqiPhone } from "@/lib/phone";
-import { cleanFullName, normalizeDigits } from "@/lib/captain-identity";
+import { cleanFullName } from "@/lib/captain-identity";
 
 export type {
   CaptainIdentityRecord,
@@ -27,7 +27,6 @@ export const submitCaptainIdentityProfile = createServerFn({ method: "POST" })
       phone?: string;
       deviceKey?: string;
       fullName?: string;
-      nationalId?: string;
       tradeId?: string;
       cityId?: string;
       address?: string;
@@ -41,7 +40,6 @@ export const submitCaptainIdentityProfile = createServerFn({ method: "POST" })
       phone: toIraqiPhone(row.phone),
       deviceKey: String(row.deviceKey ?? "").slice(0, 128),
       fullName: cleanFullName(String(row.fullName ?? "")),
-      nationalId: normalizeDigits(String(row.nationalId ?? "")).slice(0, 20),
       tradeId: String(row.tradeId ?? "").trim().slice(0, 40),
       cityId: String(row.cityId ?? "").trim().slice(0, 40),
       address: String(row.address ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 140),

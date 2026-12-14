@@ -192,25 +192,25 @@ export function PassengerFarePanel({ tradeId, cityId, gpsPoint, homePin, onLocat
           : Sun;
 
   return (
-    <section className="grid gap-2.5 rounded-2xl bg-[#f4f8fc] p-3 text-[#10233d] ring-1 ring-[#8eb4d4]">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <Route className="size-4 text-[#123a66]" />
-          <p className="text-xs font-extrabold text-[#10233d]">
+    <section className="grid w-full min-w-0 gap-2.5 rounded-2xl bg-[#f4f8fc] p-3 text-[#10233d] ring-1 ring-[#8eb4d4]">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Route className="size-4 shrink-0 text-[#123a66]" />
+          <p className="min-w-0 truncate text-xs font-extrabold text-[#10233d]">
             {tradeId === "kia-cargo" ? "حاسبة الكروة الخوارزمية (كيا حمل)" : "حاسبة الكروة الخوارزمية لمركبات الركاب"}
           </p>
         </div>
-        <span className="rounded-lg bg-[#123a66] px-2 py-0.5 text-[10px] font-bold text-[#f0c014]">
+        <span className="shrink-0 rounded-lg bg-[#123a66] px-2 py-0.5 text-[10px] font-bold text-[#f0c014]">
           مسافة · ذروة · طقس · شوارع
         </span>
       </div>
 
       {/* نقطة الانطلاق */}
-      <div className="grid gap-1.5 rounded-xl bg-white p-2.5 ring-1 ring-[#8eb4d4]/70">
-        <div className="flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1 text-[11px] font-bold text-[#146c36]">
-            <Navigation className="size-3.5" />
-            نقطة الانطلاق
+      <div className="grid min-w-0 gap-1.5 rounded-xl bg-white p-2.5 ring-1 ring-[#8eb4d4]/70">
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1 text-[11px] font-bold text-[#146c36]">
+            <Navigation className="size-3.5 shrink-0" />
+            <span className="truncate">نقطة الانطلاق</span>
           </span>
           <button
             type="button"
@@ -221,19 +221,19 @@ export function PassengerFarePanel({ tradeId, cityId, gpsPoint, homePin, onLocat
               setLocating(false);
               if (pt) setFromMode("gps");
             }}
-            className="flex items-center gap-1 rounded-lg bg-[#e7f1fa] px-2 py-1 text-[11px] font-bold text-[#123a66]"
+            className="flex shrink-0 items-center gap-1 rounded-lg bg-[#e7f1fa] px-2 py-1 text-[11px] font-bold text-[#123a66]"
           >
-            <LocateFixed className="size-3" />
+            <LocateFixed className="size-3 shrink-0" />
             <span>{locating ? "يتحدد…" : "استخدم GPS"}</span>
           </button>
         </div>
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid min-w-0 grid-cols-2 gap-1.5">
           <button
             type="button"
             onClick={() => setFromMode("gps")}
             disabled={!gpsPoint && !homePin}
             className={cn(
-              "h-8 rounded-lg px-2 text-xs font-bold transition disabled:opacity-45",
+              "h-8 min-w-0 shrink truncate rounded-lg px-2 text-xs font-bold transition disabled:opacity-45",
               fromMode === "gps" && (gpsPoint || homePin) ? "bg-[#146c36] text-white" : "bg-[#f4f8fc] text-[#10233d] ring-1 ring-[#8eb4d4]/70",
             )}
           >
@@ -247,7 +247,7 @@ export function PassengerFarePanel({ tradeId, cityId, gpsPoint, homePin, onLocat
               setFromMode("place");
             }}
             className={cn(
-              "h-8 rounded-lg px-2 text-xs font-bold outline-none ring-1",
+              "h-8 w-full min-w-0 rounded-lg px-2 text-xs font-bold outline-none ring-1",
               fromMode === "place" ? "bg-[#123a66] text-white ring-[#123a66]" : "bg-[#f4f8fc] text-[#10233d] ring-[#8eb4d4]/70",
             )}
           >
@@ -261,26 +261,26 @@ export function PassengerFarePanel({ tradeId, cityId, gpsPoint, homePin, onLocat
       </div>
 
       {/* نقطة الهدف / الوجهة */}
-      <div className="grid gap-1.5 rounded-xl bg-white p-2.5 ring-1 ring-[#8eb4d4]/70">
-        <div className="flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1 text-[11px] font-bold text-[#9f1d1d]">
-            <MapPin className="size-3.5" />
-            نقطة الهدف (الوجهة)
+      <div className="grid min-w-0 gap-1.5 rounded-xl bg-white p-2.5 ring-1 ring-[#8eb4d4]/70">
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1 text-[11px] font-bold text-[#9f1d1d]">
+            <MapPin className="size-3.5 shrink-0" />
+            <span className="truncate">نقطة الهدف (الوجهة)</span>
           </span>
           <button
             type="button"
             onClick={() => setDestMapOpen((v) => !v)}
             className={cn(
-              "flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition",
+              "flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition",
               destMapOpen ? "bg-[#146c36] text-white" : "bg-[#e7f1fa] text-[#123a66]",
             )}
           >
-            <Compass className="size-3" />
+            <Compass className="size-3 shrink-0" />
             <span>{destMapOpen ? "إغلاق الخريطة" : "حدّد على الخريطة"}</span>
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid min-w-0 grid-cols-2 gap-1.5">
           <select
             aria-label="محافظة الوجهة"
             value={destCityId}
@@ -292,7 +292,7 @@ export function PassengerFarePanel({ tradeId, cityId, gpsPoint, homePin, onLocat
               setCustomDestPoint(null);
               setDestQuery("");
             }}
-            className="h-9 rounded-lg bg-[#f4f8fc] px-2 text-xs font-bold text-[#10233d] outline-none ring-1 ring-[#8eb4d4]/70"
+            className="h-9 w-full min-w-0 rounded-lg bg-[#f4f8fc] px-2 text-xs font-bold text-[#10233d] outline-none ring-1 ring-[#8eb4d4]/70"
           >
             {CITIES.map((c) => (
               <option key={c.id} value={c.id}>
@@ -304,11 +304,11 @@ export function PassengerFarePanel({ tradeId, cityId, gpsPoint, homePin, onLocat
             value={destQuery}
             onChange={(e) => setDestQuery(e.target.value)}
             placeholder="ابحث عن حي أو معلم…"
-            className="h-9 rounded-lg bg-[#f4f8fc] px-2.5 text-xs font-medium text-[#10233d] outline-none ring-1 ring-[#8eb4d4]/70"
+            className="h-9 w-full min-w-0 rounded-lg bg-[#f4f8fc] px-2.5 text-xs font-medium text-[#10233d] outline-none ring-1 ring-[#8eb4d4]/70"
           />
         </div>
 
-        <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+        <div className="flex min-w-0 flex-wrap gap-1.5 pb-0.5">
           {filteredDestPlaces.slice(0, 12).map((place) => {
             const active = !customDestPoint && selectedDestPlace?.id === place.id;
             return (
@@ -339,45 +339,45 @@ export function PassengerFarePanel({ tradeId, cityId, gpsPoint, homePin, onLocat
       </div>
 
       {/* بطاقة نتيجة الخوارزمية */}
-      <div className="rounded-2xl bg-[#10233d] p-3 text-white shadow-sm">
-        <div className="flex items-end justify-between gap-2">
-          <div>
+      <div className="min-w-0 rounded-2xl bg-[#10233d] p-3 text-white shadow-sm">
+        <div className="flex min-w-0 items-end justify-between gap-2">
+          <div className="min-w-0">
             <p className="text-[11px] font-medium text-white/75">الكروة المحسوبة خوارزمياً</p>
-            <p className="mt-0.5 text-2xl font-extrabold tabular-nums text-[#f0c014]">{iqd(fare.recommended)}</p>
+            <p className="mt-0.5 text-xl sm:text-2xl font-extrabold tabular-nums text-[#f0c014]">{iqd(fare.recommended)}</p>
           </div>
-          <div className="text-end">
+          <div className="min-w-0 text-end">
             <p className="text-xs font-bold tabular-nums text-white">{arNum(fare.roadKm, 1)} كم عبر الشوارع</p>
             <p className="text-[11px] tabular-nums text-white/75">الوقت التقديري: ~{arNum(fare.etaMinutes)} دقيقة</p>
           </div>
         </div>
 
-        <div className="mt-2.5 grid gap-1.5 border-t border-white/15 pt-2 text-[11px]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-white/85">
+        <div className="mt-2.5 grid min-w-0 gap-1.5 border-t border-white/15 pt-2 text-[11px]">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <span className="flex min-w-0 items-center gap-1.5 text-white/85">
               <Gauge className={cn("size-3.5 shrink-0", fare.traffic.isRush ? "text-[#f0c014]" : "text-emerald-400")} />
-              <span>{fare.traffic.label}</span>
+              <span className="truncate">{fare.traffic.label}</span>
             </span>
-            <span className={cn("font-bold tabular-nums", fare.traffic.isRush ? "text-[#f0c014]" : "text-emerald-300")}>
+            <span className={cn("shrink-0 font-bold tabular-nums", fare.traffic.isRush ? "text-[#f0c014]" : "text-emerald-300")}>
               ×{fare.traffic.multiplier.toFixed(2)}
             </span>
           </div>
 
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-white/85">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <span className="flex min-w-0 items-center gap-1.5 text-white/85">
               <WeatherIcon className="size-3.5 shrink-0 text-sky-300" />
-              <span>{fare.weather.label}</span>
+              <span className="truncate">{fare.weather.label}</span>
             </span>
-            <span className="font-bold tabular-nums text-sky-200">
+            <span className="shrink-0 font-bold tabular-nums text-sky-200">
               {fare.weatherMultiplier > 1 ? `+${Math.round((fare.weatherMultiplier - 1) * 100)}٪` : "اعتيادي"}
             </span>
           </div>
 
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-white/85">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <span className="flex min-w-0 items-center gap-1.5 text-white/85">
               <Route className="size-3.5 shrink-0 text-amber-300" />
-              <span>{fare.road.label}</span>
+              <span className="truncate">{fare.road.label}</span>
             </span>
-            <span className="font-bold tabular-nums text-amber-200">
+            <span className="shrink-0 font-bold tabular-nums text-amber-200">
               {fare.road.multiplier > 1 ? `+${Math.round((fare.road.multiplier - 1) * 100)}٪` : "انسيابي"}
             </span>
           </div>
@@ -386,15 +386,15 @@ export function PassengerFarePanel({ tradeId, cityId, gpsPoint, homePin, onLocat
         <button
           type="button"
           onClick={() => setShowDetails((v) => !v)}
-          className="mt-2.5 flex w-full items-center justify-between rounded-xl bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-white/90"
+          className="mt-2.5 flex w-full min-w-0 items-center justify-between gap-2 rounded-xl bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-white/90"
         >
-          <span>{showDetails ? "إخفاء تفاصيل المعادلة وضبط الطريق/الطقس" : "تفاصيل احتساب الخوارزمية · ضبط الشارع والطقس"}</span>
-          <span>{showDetails ? "▲" : "▼"}</span>
+          <span className="min-w-0 truncate">{showDetails ? "إخفاء تفاصيل المعادلة وضبط الطريق/الطقس" : "تفاصيل احتساب الخوارزمية · ضبط الشارع والطقس"}</span>
+          <span className="shrink-0">{showDetails ? "▲" : "▼"}</span>
         </button>
 
         {showDetails && (
-          <div className="mt-2 grid gap-2 rounded-xl bg-white/10 p-2.5 text-[11px] text-white/90">
-            <div className="grid gap-1">
+          <div className="mt-2 grid min-w-0 gap-2 rounded-xl bg-white/10 p-2.5 text-[11px] text-white/90">
+            <div className="grid min-w-0 gap-1">
               <Row label="فتح العداد وبداية المشوار" value={iqd(fare.flagFallCost)} />
               <Row label={`المسافة (${arNum(fare.roadKm, 1)} كم · مباشرة ${arNum(fare.directKm, 1)} كم)`} value={iqd(fare.distanceCost)} />
               <Row label={`الوقت والانتظار بالزحام (${arNum(fare.etaMinutes)} د)`} value={iqd(fare.timeCost)} />
@@ -404,16 +404,16 @@ export function PassengerFarePanel({ tradeId, cityId, gpsPoint, homePin, onLocat
               {fare.roadSurcharge > 0 && <Row label="تعديل الشوارع والجسور والسيطرات" value={`+${iqd(fare.roadSurcharge)}`} />}
             </div>
 
-            <div className="border-t border-white/15 pt-2">
+            <div className="min-w-0 border-t border-white/15 pt-2">
               <p className="mb-1 text-[10px] font-bold text-white/75">طبيعة الشارع والمسار:</p>
-              <div className="grid grid-cols-2 gap-1">
+              <div className="grid min-w-0 grid-cols-2 gap-1">
                 {ROAD_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => setRoadSurface(opt.id)}
                     className={cn(
-                      "h-7 rounded-lg px-2 text-[11px] font-bold transition",
+                      "h-7 min-w-0 shrink truncate rounded-lg px-2 text-[11px] font-bold transition",
                       roadSurface === opt.id ? "bg-[#f0c014] text-[#10233d]" : "bg-white/10 text-white",
                     )}
                   >
@@ -423,16 +423,16 @@ export function PassengerFarePanel({ tradeId, cityId, gpsPoint, homePin, onLocat
               </div>
             </div>
 
-            <div className="border-t border-white/15 pt-2">
+            <div className="min-w-0 border-t border-white/15 pt-2">
               <p className="mb-1 text-[10px] font-bold text-white/75">حالة الطقس الحالية في منطقتك:</p>
-              <div className="grid grid-cols-3 gap-1">
+              <div className="grid min-w-0 grid-cols-[repeat(3,minmax(0,1fr))] gap-1">
                 {WEATHER_OVERRIDES.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => setWeatherMode(opt.id)}
                     className={cn(
-                      "h-7 rounded-lg px-1.5 text-[10px] font-bold transition",
+                      "h-7 min-w-0 shrink truncate rounded-lg px-1.5 text-[10px] font-bold transition",
                       weatherMode === opt.id ? "bg-[#f0c014] text-[#10233d]" : "bg-white/10 text-white",
                     )}
                   >

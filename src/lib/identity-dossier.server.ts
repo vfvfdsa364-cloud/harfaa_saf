@@ -196,18 +196,6 @@ export async function backfillIdentity(sql: Sql) {
       await ensurePersonCode(sql, member.phone, member.role);
     }
   }
-  const forms = await sql<{ phone: string; national_id: string; status: string; reviewed_at: number; submitted_at: number }>`
-    select phone, national_id, status, reviewed_at, submitted_at from captain_identity_forms
-  `.catch(() => [] as { phone: string; national_id: string; status: string; reviewed_at: number; submitted_at: number }[]);
-  for (const form of forms) {
-    const clean = String(form.national_id || "").replace(/\D/g, "");
-    if (!/^\d{12}$/.test(clean)) continue;
-    await ensurePersonCode(sql, form.phone, "captain");
-    const verified = form.status === "APPROVED" || form.status === "AUTO_APPROVED";
-    const at = verified ? Number(form.reviewed_at) || Number(form.submitted_at) || Date.now() : 0;
-    await bindNationalId(sql, form.phone, clean, at);
-    if (verified) await copyWorkPoint(sql, form.phone);
-  }
   const jobs = await sql<{ id: string; phone: string; trade_id: string; payload: string }>`
     select l.id, l.phone, l.trade_id, l.payload
     from live_jobs l
@@ -264,75 +252,47 @@ function stateOf(expiresAt: number): FileState {
 export async function listIdentityDeskServer(filter: FileState | "all") {
   const sql = await ownerSql();
   await backfillIdentity(sql);
-  const members = await sql<{ phone: string; role: string; name: string }>`
-    select phone, role, name from members where trashed_at is null and role in ('captain', 'customer')
-  `.catch(() => [] as { phone: string; role: string; name: string }[]);
+  const { backfillMissingHarfaaCodesServer, getHarfaaCodesMapServer } = await import("@/lib/harfaa-code.server");
+  await backfillMissingHarfaaCodesServer(sql).catch(() => undefined);
+  const harfaaCodes = await getHarfaaCodesMapServer(sql).catch(() => new Map<string, string>());
+  const members = await sql<{ phone: string; role: string; name: string; user_code: string | null }>`
+    select phone, role, name, coalesce(user_code, '') as user_code from members where trashed_at is null and role in ('captain', 'customer')
+  `.catch(() => [] as { phone: string; role: string; name: string; user_code: string | null }[]);
   const rows = await sql<{
     phone: string;
     role: string;
     public_code: string;
-    national_id: string;
     expires_at: number;
     verified_at: number;
   }>`
-    select phone, role, public_code, national_id, expires_at, verified_at
+    select phone, role, public_code, expires_at, verified_at
     from identity_links
     order by created_at desc
     limit 300
   `;
-  const conflicts = await sql<{ phone: string; other_phone: string }>`
-    select phone, other_phone from identity_conflicts order by created_at desc limit 50
-  `;
   const list = rows
-    .map((row) => ({
-      phone: row.phone,
-      role: row.role,
-      name: members.find((member) => member.phone === row.phone)?.name ?? "",
-      publicCode: row.public_code,
-      hasNationalId: row.role === "captain" && /^\d{12}$/.test(row.national_id),
-      fileState: stateOf(row.expires_at),
-      expiresAt: Number(row.expires_at) || 0,
-      verifiedAt: Number(row.verified_at) || 0,
-    }))
+    .map((row) => {
+      const m = members.find((member) => member.phone === row.phone);
+      const userCode = m?.user_code || harfaaCodes.get(`${row.phone}:${row.role}`) || harfaaCodes.get(row.phone) || "";
+      return {
+        phone: row.phone,
+        role: row.role,
+        name: m?.name ?? "",
+        publicCode: row.public_code,
+        userCode,
+        hasNationalId: false,
+        fileState: stateOf(row.expires_at),
+        expiresAt: Number(row.expires_at) || 0,
+        verifiedAt: Number(row.verified_at) || 0,
+      };
+    })
     .filter((row) => filter === "all" || row.fileState === filter);
-  return { rows: list, conflicts };
+  return { rows: list, conflicts: [] as { phone: string; other_phone: string }[] };
 }
 
-export async function revealNationalIdServer(phone: string) {
-  const sql = await ownerSql();
-  await ensureIdentityTables(sql);
-  const rows = await sql<{ national_id: string; national_sha: string; role: string }>`
-    select national_id, national_sha, role from identity_links where phone = ${phone} limit 1
-  `;
-  const row = rows[0];
-  if (!row || row.role !== "captain" || !row.national_id) {
-    const forms = await sql<{ national_id: string }>`
-      select national_id from captain_identity_forms where phone = ${phone} limit 1
-    `.catch(() => [] as { national_id: string }[]);
-    const clean = String(forms[0]?.national_id ?? "").replace(/\D/g, "");
-    if (!/^\d{12}$/.test(clean)) throw new Error("لا يوجد رقم وطني لهذا الكابتن.");
-    const bound = await bindNationalId(sql, phone, clean, 0);
-    if (!bound.ok && "conflict" in bound && bound.conflict) {
-      throw new Error("هذا الرقم متعارض مع كابتن آخر. راجع تقرير التعارض. لم يُحذف شيء.");
-    }
-    if (!bound.ok && "mismatch" in bound && bound.mismatch) {
-      throw new Error("البصمة لا تطابق الرقم الوطني. أُبلغ المالك ولم يُعرض الرقم.");
-    }
-    if (!bound.ok && "locked" in bound && bound.locked) {
-      throw new Error("الرقم الوطني مقفل. التعديل من المالك مع سبب مسجّل.");
-    }
-  }
-  const fresh = await sql<{ national_id: string; national_sha: string; role: string }>`
-    select national_id, national_sha, role from identity_links where phone = ${phone} limit 1
-  `;
-  const open = fresh[0];
-  if (!open || open.role !== "captain" || !open.national_id) throw new Error("لا يوجد رقم وطني لهذا الكابتن.");
-  if (!fingerprintsMatch(open.national_id, open.national_sha)) {
-    await audit(sql, "owner", "MISMATCH", phone, "رفض فتح الرقم لأن البصمة لا تطابق");
-    throw new Error("البصمة لا تطابق الرقم الوطني. أُبلغ المالك ولم يُعرض الرقم.");
-  }
-  await audit(sql, "owner", "VIEW_NATIONAL_ID", phone, "");
-  return { nationalId: open.national_id };
+export async function revealNationalIdServer(_phone: string): Promise<{ nationalId: string }> {
+  await ownerSql();
+  throw new Error("تم إيقاف نظام الرقم الوطني واستبداله بالرمز التعريفي الخاص بكل مستخدم.");
 }
 
 function pdfBytes(text: string) {
@@ -366,22 +326,22 @@ async function dossierText(sql: Sql, phone: string, judicial?: { orderNo: string
     phone: string;
     role: string;
     public_code: string;
-    national_id: string;
-    national_sha: string;
     verified_at: number;
     expires_at: number;
     work_lat: number | null;
     work_lng: number | null;
   }>`
-    select phone, role, public_code, national_id, national_sha, verified_at, expires_at, work_lat, work_lng
+    select phone, role, public_code, verified_at, expires_at, work_lat, work_lng
     from identity_links where phone = ${phone} limit 1
   `;
   const person = people[0];
   if (!person) throw new Error("الملف غير موجود.");
-  if (person.role === "captain" && person.national_id && !fingerprintsMatch(person.national_id, person.national_sha)) {
-    await audit(sql, "owner", "MISMATCH", phone, "رفض ملف لأن البصمة لا تطابق");
-    throw new Error("البصمة لا تطابق الرقم الوطني. لم يُنشأ الملف.");
-  }
+  const { ensureMemberHarfaaCodeServer } = await import("@/lib/harfaa-code.server");
+  const userCode = await ensureMemberHarfaaCodeServer(
+    sql,
+    phone,
+    person.role === "captain" ? "captain" : "customer",
+  ).catch(() => "");
   const member = await sql<{ name: string; trade_id: string; created_at: number }>`
     select name, trade_id, created_at from members where phone = ${phone} limit 1
   `.catch(() => [] as { name: string; trade_id: string; created_at: number }[]);
@@ -397,13 +357,13 @@ async function dossierText(sql: Sql, phone: string, judicial?: { orderNo: string
   `;
   const lines = [
     "HARFAA IDENTITY FILE",
+    `user_code ${userCode}`,
     `code ${person.public_code}`,
     `phone ${person.phone}`,
     `role ${person.role}`,
     `name ${member[0]?.name ?? ""}`,
     `trade ${member[0]?.trade_id ?? ""}`,
     `registered ${member[0]?.created_at ?? 0}`,
-    person.role === "captain" ? `national ${person.national_id}` : "national hidden",
     `verified ${person.verified_at || 0}`,
     `expires ${person.expires_at || 0}`,
     `work ${person.work_lat ?? spot[0]?.last_lat ?? ""} ${person.work_lng ?? spot[0]?.last_lng ?? ""}`,
@@ -414,16 +374,16 @@ async function dossierText(sql: Sql, phone: string, judicial?: { orderNo: string
   }
   const arabic = [
     `ملف ${person.role === "captain" ? "الكابتن" : "الزبون"} ${member[0]?.name ?? ""}`,
+    `الرمز التعريفي ${userCode || person.public_code}`,
     `الرمز ${person.public_code}`,
     `الهاتف ${person.phone}`,
-    person.role === "captain" ? `الحرفة ${member[0]?.trade_id ?? ""}` : "لا رقم وطني للزبون",
-    person.role === "captain" ? `الرقم الوطني ${person.national_id}` : "",
+    person.role === "captain" ? `الحرفة ${member[0]?.trade_id ?? ""}` : "",
     `انتهاء الصلاحية ${person.expires_at ? new Date(Number(person.expires_at)).toISOString().slice(0, 10) : "غير محدد"}`,
     `الإحداثيات ${person.work_lat ?? spot[0]?.last_lat ?? "—"} , ${person.work_lng ?? spot[0]?.last_lng ?? "—"}`,
     ...orders.map((order) => `طلب ${order.public_code} فئة ${order.trade_id || "—"}`),
     judicial ? `أمر قضائي ${judicial.orderNo} بتاريخ ${judicial.orderDate} محكمة ${judicial.court} الجهة ${judicial.requester} الموظف ${judicial.officer}` : "",
   ].filter(Boolean);
-  return { text: `${lines.join("\n")}\n\n${arabic.join("\n")}`, role: person.role, national: person.role === "captain" ? person.national_id : "" };
+  return { text: `${lines.join("\n")}\n\n${arabic.join("\n")}`, role: person.role, national: "" };
 }
 
 export async function downloadDossierServer(phone: string) {
@@ -447,27 +407,9 @@ export async function exportJudicialServer(input: { phone: string; orderNo: stri
   return { id, filename: `judicial-${input.orderNo}.pdf`, pdf: pdfBytes(file.text) };
 }
 
-export async function ownerCorrectNationalIdServer(phone: string, nationalId: string, reason: string) {
-  if (reason.trim().length < 3) throw new Error("اكتب سبب التعديل.");
-  const clean = nationalId.replace(/\D/g, "");
-  if (!/^\d{12}$/.test(clean)) throw new Error("الرقم الوطني ١٢ رقماً.");
-  const sql = await ownerSql();
-  await ensurePersonCode(sql, phone, "captain");
-  const sha = nationalFingerprint(clean);
-  const other = await sql<{ phone: string }>`
-    select phone from identity_links where national_sha = ${sha} and phone <> ${phone} limit 1
-  `;
-  if (other[0]) throw new Error("هذا الرقم الوطني مرتبط بكابتن آخر. لم يُحذف شيء.");
-  await sql`
-    update identity_links
-    set national_id = ${clean}, national_sha = ${sha}, verified_at = ${Date.now()}, expires_at = ${nextExpiry(Date.now())}
-    where phone = ${phone}
-  `;
-  await sql`
-    update captain_identity_forms set national_id = ${clean} where phone = ${phone}
-  `.catch(() => undefined);
-  await audit(sql, "owner", "EDIT_NATIONAL_ID", phone, reason.trim().slice(0, 300));
-  return { ok: true as const };
+export async function ownerCorrectNationalIdServer(_phone: string, _nationalId: string, _reason: string): Promise<{ ok: true }> {
+  await ownerSql();
+  throw new Error("تم إيقاف نظام الرقم الوطني واستبداله بالرمز التعريفي الخاص بكل مستخدم.");
 }
 
 export async function maybeRenewalNotice(sql: Sql, phone: string) {
@@ -552,20 +494,14 @@ export async function renewMyFileServer(phone: string, deviceKey: string, want: 
   const sql = await getSql();
   const role = want === "captain" ? "captain" : "customer";
   await ensurePersonCode(sql, actor.phone, role);
-  if (role === "captain") {
-    const rows = await sql<{ national_id: string }>`select national_id from identity_links where phone = ${actor.phone} limit 1`;
-    const clean = String(rows[0]?.national_id ?? "").replace(/\D/g, "");
-    if (!/^\d{12}$/.test(clean)) throw new Error("أكمل الرقم الوطني من ملفك أولاً. لا يُجدَّد ملف الكابتن بدونه.");
-    const bound = await bindNationalId(sql, actor.phone, clean, Date.now());
-    if (!bound.ok) throw new Error("تعذر تجديد الملف. إذا تغيّر الرقم الوطني فالمالك وحده يعدّله مع سبب مسجّل.");
-  } else {
-    const now = Date.now();
-    await sql`
-      update identity_links
-      set verified_at = ${now}, expires_at = ${nextExpiry(now)}
-      where phone = ${actor.phone} and role = 'customer'
-    `;
-  }
+  const { ensureMemberHarfaaCodeServer } = await import("@/lib/harfaa-code.server");
+  await ensureMemberHarfaaCodeServer(sql, actor.phone, role).catch(() => "");
+  const now = Date.now();
+  await sql`
+    update identity_links
+    set verified_at = ${now}, expires_at = ${nextExpiry(now)}
+    where phone = ${actor.phone}
+  `;
   await maybeRenewalNotice(sql, actor.phone);
   return readMyIdentityServer(phone, deviceKey, want);
 }

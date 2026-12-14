@@ -1,4 +1,4 @@
-import { sealLocalEnvelope, unsealLocalEnvelope } from "@/lib/local-vault";
+import { sealLocalEnvelope, unsealLocalEnvelope } from "./local-vault.ts";
 
 export function toIraqiPhone(value: unknown) {
   let digits = String(value ?? "").replace(/\D/g, "");

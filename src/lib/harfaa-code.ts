@@ -4,10 +4,8 @@ import type { HarfaaMemberRole } from "@/lib/harfaa-code.server";
 
 export type { HarfaaMemberRole };
 
-export function harfaaCodeRoleLabel(role: HarfaaMemberRole): string {
-  return role === "captain"
-    ? "رمز التعريف الخاص بالكابتن"
-    : "رمز التعريف الخاص بالزبون";
+export function harfaaCodeRoleLabel(_role?: HarfaaMemberRole): string {
+  return "الرمز التعريفي";
 }
 
 export const readMyHarfaaCode = createServerFn({ method: "POST" })

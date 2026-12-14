@@ -79,27 +79,6 @@ export function validateExplicitFullName(raw: string): { ok: boolean; clean: str
   return { ok: true, clean, issue: "" };
 }
 
-/**
- * Validates the Iraqi Unified National ID number (12 numeric digits, rejecting trivial fake sequences).
- */
-export function validateIraqiNationalId(raw: string): { ok: boolean; clean: string; issue: string } {
-  const clean = normalizeDigits(raw);
-  if (!clean) {
-    return { ok: false, clean, issue: "الرقم الوطني مفقود." };
-  }
-  if (!/^\d{12}$/.test(clean)) {
-    return { ok: false, clean, issue: "الرقم الوطني العراقي يجب أن يتكون من ١٢ رقماً بالضبط." };
-  }
-  const distinct = new Set(clean.split(""));
-  if (distinct.size < 4) {
-    return { ok: false, clean, issue: "الرقم الوطني يحتوي على تكرار غير منطقي ويحتاج للفحص." };
-  }
-  if ("01234567890123456789".includes(clean) || "98765432109876543210".includes(clean)) {
-    return { ok: false, clean, issue: "الرقم الوطني تسلسلي غير صحيح ويحتاج للفحص." };
-  }
-  return { ok: true, clean, issue: "" };
-}
-
 export type CaptainIdentityStatus = "AUTO_APPROVED" | "NEEDS_REVIEW" | "APPROVED" | "REJECTED";
 
 export type CaptainIdentityEvaluation = {
@@ -111,14 +90,12 @@ export type CaptainIdentityEvaluation = {
 
 /**
  * Evaluates a captain's identity form.
- * - If all required fields are complete, explicit, and valid (and National ID is not duplicated),
- *   the system auto-approves it (`AUTO_APPROVED`).
- * - If anything is missing, unclear, or defective, it routes to `NEEDS_REVIEW` for manual inspection
- *   and final owner approval in the Owner Panel.
+ * - National ID is removed and replaced by the user's unique HRF-XXXXXX user_code.
+ * - If all required profile fields are complete and explicit, auto-approves (`AUTO_APPROVED`).
  */
 export function evaluateCaptainIdentityForm(input: {
   fullName: string;
-  nationalId: string;
+  nationalId?: string;
   tradeId: string;
   cityId: string;
   address: string;
@@ -129,13 +106,6 @@ export function evaluateCaptainIdentityForm(input: {
 
   const nameCheck = validateExplicitFullName(input.fullName);
   if (!nameCheck.ok) issues.push(nameCheck.issue);
-
-  const idCheck = validateIraqiNationalId(input.nationalId);
-  if (!idCheck.ok) issues.push(idCheck.issue);
-
-  if (input.duplicateNationalId) {
-    issues.push("الرقم الوطني مسجّل مسبقاً لحساب آخر ويحتاج فحص الإدارة.");
-  }
 
   if (!String(input.tradeId ?? "").trim()) {
     issues.push("الحرفة غير محددة.");
@@ -155,12 +125,6 @@ export function evaluateCaptainIdentityForm(input: {
     status: issues.length === 0 ? "AUTO_APPROVED" : "NEEDS_REVIEW",
     issues,
     cleanFullName: nameCheck.clean,
-    cleanNationalId: idCheck.clean,
+    cleanNationalId: "",
   };
-}
-
-export function maskNationalId(raw: string): string {
-  const clean = normalizeDigits(raw);
-  if (clean.length < 6) return clean ? "••••••" : "—";
-  return `${clean.slice(0, 3)}••••••${clean.slice(-3)}`;
 }

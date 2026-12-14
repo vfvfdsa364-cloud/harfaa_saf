@@ -769,8 +769,6 @@ async function runSearch(data: { orderId: string; deviceKey: string; clientKey?:
   await tables(sql);
   const { accountHold } = await import("@/lib/access.server");
   if (who.role !== "owner" && await accountHold(sql, who.phone, "customer")) throw new Error("حسابك قيد المراجعة");
-  const { assertOfficialNationalIdAllowedServer } = await import("@/lib/official-id-guard.server");
-  if (who.role !== "owner") await assertOfficialNationalIdAllowedServer(sql, who.phone, who.role);
   await sweepPath(sql);
   const key = (data.clientKey || data.orderId).slice(0, 80);
   const prior = await sql<{ id: string }>`
@@ -799,8 +797,6 @@ export async function engageOpenOrder(data: { orderId: string; deviceKey: string
   await tables(sql);
   const { accountHold } = await import("@/lib/access.server");
   if (who.role !== "owner" && await accountHold(sql, who.phone, "customer")) throw new Error("حسابك قيد المراجعة");
-  const { assertOfficialNationalIdAllowedServer } = await import("@/lib/official-id-guard.server");
-  if (who.role !== "owner") await assertOfficialNationalIdAllowedServer(sql, who.phone, who.role);
   const job = await readJob(sql, data.orderId);
   if (who.phone !== job.phone.replace(/\s/g, "") && who.role !== "owner") throw new Error("هذه العملية لصاحب الحساب فقط.");
   if (job.status === "cancelled" || job.status === "done" || job.status === "declined") throw new Error("هذا الطلب مغلق.");

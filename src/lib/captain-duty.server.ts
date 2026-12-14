@@ -96,12 +96,6 @@ export async function assertCaptainApproved(sql: Sql, phone: string) {
   if (state === "SUSPENDED") forbid("الحساب موقوف. لا يمكن تشغيل الرادار أو استلام الطلبات.");
   if (state === "REJECTED") forbid("رُفضت الاستمارة. لا يمكن تشغيل الرادار قبل موافقة فريق حرفة.");
   if (state !== "APPROVED") forbid("حسابك قيد المراجعة. الرادار يُفتح بعد موافقة فريق حرفة.");
-  const { assertOfficialNationalIdAllowedServer } = await import("@/lib/official-id-guard.server");
-  try {
-    await assertOfficialNationalIdAllowedServer(sql, phone, "captain");
-  } catch (reason) {
-    forbid(reason instanceof Error ? reason.message : "ملفك ناقص: يرجى إكمال رفع الرقم الوطني.");
-  }
 }
 
 export async function markBusy(sql: Sql, phone: string, orderId: string) {

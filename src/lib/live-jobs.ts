@@ -390,8 +390,6 @@ export const pushLiveJob = createServerFn({ method: "POST" })
     if (!prev && data.touch !== "captain") {
       const { accountHold } = await import("@/lib/access.server");
       if (actor.role !== "owner" && await accountHold(sql, actor.phone, "customer")) throw new Error("حسابك قيد المراجعة");
-      const { assertOfficialNationalIdAllowedServer } = await import("@/lib/official-id-guard.server");
-      if (actor.role !== "owner") await assertOfficialNationalIdAllowedServer(sql, actor.phone, actor.role);
     }
     if (prev && !involved(prev, data)) throw new Error("لا تملك هذا الطلب");
     if (actor.role === "captain" && data.status === "accepted" && prev?.status !== "accepted") {

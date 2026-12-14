@@ -1,7 +1,8 @@
-import { MessageCircle, RefreshCw, Send } from "lucide-react";
+import { Check, Copy, MessageCircle, RefreshCw, Send } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { captainDeviceKey, deviceKey } from "@/lib/device-key";
+import { readMyHarfaaCode } from "@/lib/harfaa-code";
 import { isIraqiPhone } from "@/lib/phone";
 import {
   listMySupportMessages,
@@ -41,6 +42,8 @@ export function SupportChatCard({
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const [okNote, setOkNote] = useState("");
+  const [userCode, setUserCode] = useState("");
+  const [copiedCode, setCopiedCode] = useState(false);
 
   const resolveKey = useCallback(async () => {
     if (role === "captain" && registered) {
@@ -69,6 +72,23 @@ export function SupportChatCard({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!registered) {
+      setUserCode("");
+      return;
+    }
+    let stop = false;
+    void resolveKey()
+      .then((key) => readMyHarfaaCode({ data: { phone, role, deviceKey: key } }))
+      .then((res) => {
+        if (!stop && res.code) setUserCode(res.code);
+      })
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, [registered, phone, role, resolveKey]);
 
   async function handleSend() {
     const clean = draft.trim();
@@ -145,6 +165,28 @@ export function SupportChatCard({
           </div>
         ) : (
           <>
+            {userCode && (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#10233d] px-3.5 py-2 text-white">
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold text-[#f0c014]">الرمز التعريفي للمتابعة: </span>
+                  <span dir="ltr" className="font-mono text-xs font-extrabold tracking-wider">
+                    {userCode}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(userCode);
+                    setCopiedCode(true);
+                    window.setTimeout(() => setCopiedCode(false), 1800);
+                  }}
+                  className="inline-flex h-7 items-center gap-1 rounded-lg bg-white/15 px-2.5 text-[11px] font-bold text-white"
+                >
+                  {copiedCode ? <Check className="size-3" /> : <Copy className="size-3" />}
+                  <span>{copiedCode ? "نُسخ" : "نسخ"}</span>
+                </button>
+              </div>
+            )}
             <div className="max-h-72 space-y-2.5 overflow-y-auto rounded-2xl bg-sand/40 p-3 ring-1 ring-line/60">
               {loading && messages.length === 0 ? (
                 <p className="py-6 text-center text-xs text-stone">جاري تحميل المحادثة…</p>
