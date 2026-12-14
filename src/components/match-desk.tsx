@@ -135,15 +135,18 @@ function MatchError({ text, onRetry }: { text: string; onRetry: () => void }) {
 export function RadarSwitches() {
   const [radar, setRadarOn] = useState(false);
   const [smart, setSmart] = useState(false);
+  const [radarKm, setRadarKm] = useState(30);
+  const [staffDiscount, setStaffDiscount] = useState(0);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
-  const last = useRef<[boolean, boolean] | null>(null);
 
   function load() {
     void captainWatch({ data: { deviceKey: deviceKey() } })
       .then((row) => {
         setRadarOn(row.radarEnabled);
         setSmart(row.smartAlertsEnabled);
+        if (row.radarKm) setRadarKm(row.radarKm);
+        if (row.staffDiscount !== undefined) setStaffDiscount(row.staffDiscount);
         setError("");
       })
       .catch((reason) => setError(blame(reason, "/settings")));
@@ -153,13 +156,14 @@ export function RadarSwitches() {
     load();
   }, []);
 
-  function save(nextRadar: boolean, nextSmart: boolean) {
-    last.current = [nextRadar, nextSmart];
+  function save(nextRadar: boolean, nextSmart: boolean, nextKm = radarKm, nextDisc = staffDiscount) {
     setRadarOn(nextRadar);
     setSmart(nextSmart);
+    setRadarKm(nextKm);
+    setStaffDiscount(nextDisc);
     setError("");
-    void setRadar({ data: { radarEnabled: nextRadar, smartAlertsEnabled: nextSmart, deviceKey: deviceKey() } })
-      .then(() => setNote(nextRadar && nextSmart ? "الرادار يعمل. يصلك طلب حرفتك ضمن ٥٠ كم فوراً، وأول قبول يغلقه." : "لن يصلك طلب حتى يعمل المفتاحان معاً."))
+    void setRadar({ data: { radarEnabled: nextRadar, smartAlertsEnabled: nextSmart, radarKm: nextKm, staffDiscount: nextDisc, deviceKey: deviceKey() } })
+      .then(() => setNote(nextRadar && nextSmart ? `الرادار يعمل ضمن نطاق ${nextKm} كم (خصم للكادر أو عروض: ${nextDisc}٪).` : "توقف الرادار."))
       .catch((reason) => {
         setNote("");
         setError(blame(reason, "/settings"));
@@ -167,15 +171,53 @@ export function RadarSwitches() {
   }
 
   return (
-    <div className="grid gap-2">
-      <button type="button" onClick={() => save(!radar, smart)} className={radar ? "h-12 rounded-xl bg-[#146c36] text-sm font-bold text-white" : "h-12 rounded-xl bg-sand text-sm font-bold ring-1 ring-line"}>
-        الرادار: {radar ? "يعمل" : "متوقف"}
-      </button>
-      <button type="button" onClick={() => save(radar, !smart)} className={smart ? "h-12 rounded-xl bg-[#146c36] text-sm font-bold text-white" : "h-12 rounded-xl bg-sand text-sm font-bold ring-1 ring-line"}>
-        الإشعارات الذكية: {smart ? "تعمل" : "متوقفة"}
-      </button>
-      {error && <MatchError text={error} onRetry={() => (last.current ? save(last.current[0], last.current[1]) : load())} />}
-      {note && <p className="text-xs font-bold text-stone">{note}</p>}
+    <div className="grid gap-3 rounded-2xl bg-paper p-4 text-ink ring-1 ring-line">
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => save(!radar, smart)} className={radar ? "h-11 rounded-xl bg-[#146c36] text-sm font-bold text-white" : "h-11 rounded-xl bg-sand text-sm font-bold ring-1 ring-line"}>
+          الرادار: {radar ? "يعمل" : "متوقف"}
+        </button>
+        <button type="button" onClick={() => save(radar, !smart)} className={smart ? "h-11 rounded-xl bg-[#146c36] text-sm font-bold text-white" : "h-11 rounded-xl bg-sand text-sm font-bold ring-1 ring-line"}>
+          الإشعارات: {smart ? "تعمل" : "متوقفة"}
+        </button>
+      </div>
+
+      <label className="block text-xs font-bold text-stone">
+        <span>تقليص نطاق / مدى الرادار: <span className="text-[#146c36] font-extrabold">{radarKm} كم</span> (من 1 إلى 30 كم)</span>
+        <input
+          type="range"
+          min={1}
+          max={30}
+          value={radarKm}
+          onChange={(e) => {
+            const val = Number(e.target.value);
+            setRadarKm(val);
+            save(radar, smart, val, staffDiscount);
+          }}
+          className="mt-1 w-full accent-[#146c36]"
+          aria-label="نطاق الرادار"
+        />
+      </label>
+
+      <label className="block text-xs font-bold text-stone">
+        <span>خصم للكادر أو عروض خاصة: <span className="text-copper font-extrabold">{staffDiscount}٪</span></span>
+        <input
+          type="range"
+          min={0}
+          max={50}
+          step={5}
+          value={staffDiscount}
+          onChange={(e) => {
+            const val = Number(e.target.value);
+            setStaffDiscount(val);
+            save(radar, smart, radarKm, val);
+          }}
+          className="mt-1 w-full accent-copper"
+          aria-label="خصم الكادر والعروض"
+        />
+      </label>
+
+      {error && <MatchError text={error} onRetry={() => load()} />}
+      {note && <p className="text-xs font-bold text-[#146c36]">{note}</p>}
     </div>
   );
 }

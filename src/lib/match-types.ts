@@ -56,4 +56,6 @@ export type CaptainMatchView = {
   offer: MatchOfferCard | null;
   offers: MatchOfferCard[];
   openOffers?: MatchOfferCard[];
+  radarKm?: number;
+  staffDiscount?: number;
 };

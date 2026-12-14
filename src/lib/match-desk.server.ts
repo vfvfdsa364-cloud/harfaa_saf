@@ -83,11 +83,15 @@ async function tables(sql: Sql) {
         last_lng double precision,
         last_seen_at bigint,
         craft_id text not null default '',
-        is_visible boolean not null default false
+        is_visible boolean not null default false,
+        radar_km integer not null default 30,
+        staff_discount integer not null default 0
       )
     `;
     await sql`create index if not exists captain_settings_geo on captain_settings (last_lat, last_lng)`;
     await sql`alter table captain_settings add column if not exists last_accuracy double precision`.catch(() => undefined);
+    await sql`alter table captain_settings add column if not exists radar_km integer not null default 30`.catch(() => undefined);
+    await sql`alter table captain_settings add column if not exists staff_discount integer not null default 0`.catch(() => undefined);
     const { ensureDuty } = await import("@/lib/captain-duty.server");
     await ensureDuty(sql);
     await sql`
@@ -225,15 +229,16 @@ async function candidates(sql: Sql, job: LiveJob, skipped: string[]) {
   await deskReady(sql);
   await ensureResidentVerificationSchema(sql);
   await settleCaptainForms(sql).catch(() => undefined);
-  const limit = job.pinned ? MATCH_KM : RADAR_KM;
+  const _limit = job.pinned ? MATCH_KM : RADAR_KM;
   const now = Date.now();
   const { getBannedMap } = await import("@/lib/bans.server");
   const blocked = await getBannedMap(sql);
   const skip = new Set(skipped);
-  const rows = await sql<Settings & { city_id: string; settings_craft: string; dossier: string }>`
+  const rows = await sql<Settings & { city_id: string; settings_craft: string; dossier: string; radar_km: number }>`
     select d.phone as captain_id,
            coalesce(cs.radar_enabled, false) as radar_enabled,
            coalesce(cs.smart_alerts_enabled, true) as smart_alerts_enabled,
+           coalesce(cs.radar_km, 30) as radar_km,
            cs.last_lat, cs.last_lng, cs.last_seen_at, cs.last_accuracy,
            coalesce(nullif(m.trade_id, ''), nullif(cs.craft_id, ''), '') as craft_id,
            coalesce(cs.craft_id, '') as settings_craft,
@@ -313,7 +318,8 @@ async function candidates(sql: Sql, job: LiveJob, skipped: string[]) {
     const spot = fresh ? validPoint(row.last_lat, row.last_lng) : null;
     const km = place && spot ? kmBetween(place, spot) : null;
     const sameCity = Boolean(job.cityId) && row.city_id === job.cityId;
-    if (place && spot && !captainReachable(km, sameCity, limit)) {
+    const captainLimit = Math.min(30, Math.max(1, Number(row.radar_km) || 30));
+    if (place && spot && !captainReachable(km, sameCity, captainLimit)) {
       dropped.push({ captainRef: maskPhone(row.captain_id), reason: "خارج نطاق الطلب" });
       continue;
     }
@@ -634,49 +640,37 @@ async function captainCard(sql: Sql, captainId: string, km: number, reveal: bool
   };
 }
 
-export async function setRadar(data: { radarEnabled: boolean; smartAlertsEnabled: boolean; deviceKey: string }) {
+export async function setRadar(data: { radarEnabled: boolean; smartAlertsEnabled: boolean; radarKm?: number; staffDiscount?: number; deviceKey: string }) {
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
+  const km = Math.min(30, Math.max(1, Number(data.radarKm) || 30));
+  const discount = Math.min(50, Math.max(0, Number(data.staffDiscount) || 0));
+  const who = await actor(data.deviceKey);
+  if (who.role !== "captain" && who.role !== "owner") throw new Error("هذه العملية للكابتن فقط.");
   if (data.radarEnabled) {
     const { heldDevice, accountHold } = await import("@/lib/access.server");
     if (await heldDevice(sql, data.deviceKey, "captain")) throw new Error("حسابك قيد المراجعة");
-    const who = await actor(data.deviceKey);
-    if (who.role !== "captain" && who.role !== "owner") throw new Error("هذه العملية للكابتن فقط.");
     if (who.role !== "owner" && await accountHold(sql, who.phone, "captain")) throw new Error("حسابك قيد المراجعة");
     const { assertCaptainApproved } = await import("@/lib/captain-duty.server");
     if (who.role !== "owner") await assertCaptainApproved(sql, who.phone);
-    await tables(sql);
-    const member = await sql<{ trade_id: string }>`select trade_id from members where phone = ${who.phone} limit 1`;
-    const dossier = await sql<{ address: string }>`select address from desk_codes where phone = ${who.phone} and purpose = 'captain' limit 1`.catch(() => []);
-    const craft = member[0]?.trade_id || tradeFromDossier(dossier[0]?.address ?? "");
-    const visible = data.radarEnabled && data.smartAlertsEnabled;
-    await sql`
-      insert into captain_settings (captain_id, radar_enabled, smart_alerts_enabled, last_lat, last_lng, last_seen_at, craft_id, is_visible)
-      values (${who.phone}, ${data.radarEnabled}, ${data.smartAlertsEnabled}, null, null, null, ${craft}, ${visible})
-      on conflict (captain_id) do update set
-        radar_enabled = ${data.radarEnabled},
-        smart_alerts_enabled = ${data.smartAlertsEnabled},
-        craft_id = case when ${craft} <> '' then ${craft} else captain_settings.craft_id end,
-        is_visible = ${visible}
-    `;
-    return { radarEnabled: data.radarEnabled, smartAlertsEnabled: data.smartAlertsEnabled, isVisible: visible };
   }
-  const who = await actor(data.deviceKey);
-  if (who.role !== "captain" && who.role !== "owner") throw new Error("هذه العملية للكابتن فقط.");
   await tables(sql);
   const member = await sql<{ trade_id: string }>`select trade_id from members where phone = ${who.phone} limit 1`;
   const dossier = await sql<{ address: string }>`select address from desk_codes where phone = ${who.phone} and purpose = 'captain' limit 1`.catch(() => []);
   const craft = member[0]?.trade_id || tradeFromDossier(dossier[0]?.address ?? "");
+  const visible = data.radarEnabled && data.smartAlertsEnabled;
   await sql`
-    insert into captain_settings (captain_id, radar_enabled, smart_alerts_enabled, last_lat, last_lng, last_seen_at, craft_id, is_visible)
-    values (${who.phone}, ${false}, ${data.smartAlertsEnabled}, null, null, null, ${craft}, ${false})
+    insert into captain_settings (captain_id, radar_enabled, smart_alerts_enabled, radar_km, staff_discount, last_lat, last_lng, last_seen_at, craft_id, is_visible)
+    values (${who.phone}, ${data.radarEnabled}, ${data.smartAlertsEnabled}, ${km}, ${discount}, null, null, null, ${craft}, ${visible})
     on conflict (captain_id) do update set
-      radar_enabled = ${false},
+      radar_enabled = ${data.radarEnabled},
       smart_alerts_enabled = ${data.smartAlertsEnabled},
+      radar_km = ${km},
+      staff_discount = ${discount},
       craft_id = case when ${craft} <> '' then ${craft} else captain_settings.craft_id end,
-      is_visible = ${false}
+      is_visible = ${visible}
   `;
-  return { radarEnabled: false, smartAlertsEnabled: data.smartAlertsEnabled, isVisible: false };
+  return { radarEnabled: data.radarEnabled, smartAlertsEnabled: data.smartAlertsEnabled, radarKm: km, staffDiscount: discount, isVisible: visible };
 }
 
 export async function relinkByPhones(orderId: string) {
@@ -1304,14 +1298,16 @@ export async function captainWatch(deviceKey: string): Promise<CaptainMatchView>
   const sql = await getSql();
   await tables(sql);
   await sweepPath(sql);
-  const settings = await sql<Settings>`
-    select captain_id, radar_enabled, smart_alerts_enabled, last_lat, last_lng, last_seen_at, craft_id, is_visible
+  const settings = await sql<Settings & { radar_km: number; staff_discount: number }>`
+    select captain_id, radar_enabled, smart_alerts_enabled, coalesce(radar_km, 30) as radar_km, coalesce(staff_discount, 0) as staff_discount, last_lat, last_lng, last_seen_at, craft_id, is_visible
     from captain_settings where captain_id = ${who.phone} limit 1
   `;
   const block = await sql<{ blocked_until: number | null }>`select blocked_until from captain_rejections where captain_id = ${who.phone} limit 1`;
   const base: CaptainMatchView = {
     radarEnabled: on(settings[0]?.radar_enabled),
     smartAlertsEnabled: on(settings[0]?.smart_alerts_enabled),
+    radarKm: Number(settings[0]?.radar_km) || 30,
+    staffDiscount: Number(settings[0]?.staff_discount) || 0,
     isVisible: on(settings[0]?.is_visible),
     blockedUntil: Number(block[0]?.blocked_until ?? 0),
     phase: settings[0]?.radar_enabled ? "searching" : "off",

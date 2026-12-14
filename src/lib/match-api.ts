@@ -30,8 +30,10 @@ export const listTradeCaptains = createServerFn({ method: "GET" })
 
 export const setRadar = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
-    const row = (input ?? {}) as { radarEnabled?: boolean; smartAlertsEnabled?: boolean };
-    return { radarEnabled: Boolean(row.radarEnabled), smartAlertsEnabled: Boolean(row.smartAlertsEnabled), deviceKey: deviceOf(input) };
+    const row = (input ?? {}) as { radarEnabled?: boolean; smartAlertsEnabled?: boolean; radarKm?: number; staffDiscount?: number };
+    const radarKm = Math.min(30, Math.max(1, Math.round(Number(row.radarKm) || 30)));
+    const staffDiscount = Math.min(50, Math.max(0, Math.round(Number(row.staffDiscount) || 0)));
+    return { radarEnabled: Boolean(row.radarEnabled), smartAlertsEnabled: Boolean(row.smartAlertsEnabled), radarKm, staffDiscount, deviceKey: deviceOf(input) };
   })
   .handler(async ({ data }) => {
     const { setRadar: run } = await import("@/lib/match-desk.server");

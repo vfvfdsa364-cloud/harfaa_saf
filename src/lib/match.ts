@@ -1,8 +1,8 @@
 import { kmBetween, type Point } from "@/lib/geo";
 
-export const RADAR_KM = 50;
-export const NEAR_KM = 50;
-export const MATCH_KM = 50;
+export const RADAR_KM = 30;
+export const NEAR_KM = 30;
+export const MATCH_KM = 30;
 export const QUICK_KM = 30;
 export const MATCH_OFFER_MS = 30_000;
 export const MATCH_OPEN_MS = 5 * 60 * 1000;
@@ -19,7 +19,7 @@ export function captainReachable(km: number | null, sameCity: boolean, limitKm: 
 /** أقرب حلقة. تُستخدم للعرض فقط، لا لمنع بقية الحرفيين. */
 export function nearestRadar<T extends { km: number }>(rows: T[], radarKm = RADAR_KM): T[] {
   const known = rows.filter((row) => row.km >= 0).slice().sort((a, b) => a.km - b.km);
-  for (const ring of [5, 15, 30, radarKm]) {
+  for (const ring of [1, 5, 10, 20, radarKm]) {
     const hit = known.filter((row) => row.km <= ring);
     if (hit.length) return hit;
   }
@@ -37,7 +37,7 @@ export const MATCH_FRESH_MS = 3 * 60 * 1000;
 export const SEARCH_STALE_MS = MATCH_OFFER_MS + MATCH_OPEN_MS;
 
 export function radarHolds(origin: Point, place: Point, km: number, _nationwide = false) {
-  const limit = Math.max(NEAR_KM, Math.min(km || NEAR_KM, RADAR_KM));
+  const limit = Math.max(1, Math.min(km || NEAR_KM, RADAR_KM));
   return kmBetween(origin, place) <= limit;
 }
 

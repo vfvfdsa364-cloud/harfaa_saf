@@ -122,14 +122,14 @@ export function CardShop({ phone }: { phone: string }) {
   }
 
   return (
-    <details className={`mt-3 rounded-3xl text-white ${empty ? "bg-[#9f1d1d]" : "bg-[#146c36]"}`}>
+    <details open className={`mt-3 rounded-3xl text-white ${empty ? "bg-[#9f1d1d]" : "bg-[#146c36]"}`}>
       <summary className="flex cursor-pointer list-none items-center gap-3 p-4 [&::-webkit-details-marker]:hidden">
         <span className={`flex size-12 items-center justify-center rounded-2xl ${empty ? "bg-[#7a1212]" : "bg-[#0d4a24]"}`}>
           <CreditCard className="size-6" />
         </span>
-        <span>
-          <span className="block font-bold">{empty ? "الرصيد صفر" : `الرصيد ${iqd(balance)}`}</span>
-          <span className="block text-xs text-white/80">{closed ? "الطلبات واقفة حتى تشحن." : "اضغط لفتح الفئات"}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold">عروض بطاقات حرفة (شحن الرصيد الفوري)</span>
+          <span className="block text-xs text-white/90">{empty ? "الرصيد صفر — اختر فئة الشحن أدناه" : `الرصيد الحالي: ${iqd(balance)}`}</span>
         </span>
       </summary>
       <div className="px-4 pb-4">
