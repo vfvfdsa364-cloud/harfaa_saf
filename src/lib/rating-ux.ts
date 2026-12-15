@@ -59,11 +59,40 @@ export const RATING_TAGS_CAPTAIN_HIGH = [
   "سعر عادل",
 ] as const;
 
+export const RATING_TAGS_VEHICLE_HIGH = [
+  "قيادة آمنة ومرنة",
+  "سيارة نظيفة ومكيفة",
+  "تعامل محترم وراقي",
+  "دقيق في الطريق",
+] as const;
+
+export const RATING_TAGS_CRAFT_HIGH = [
+  "شغل نظيف ومرتّب",
+  "أمانة وأخلاق عالية",
+  "سرعة ودقة بالعمل",
+  "سعر عادل ومتفق عليه",
+] as const;
+
+// إساءات ومخالفات مقترنة مباشرة بالنجوم الضعيفة (1-3 نجوم) لكل حرفة (تشمل التبريد، الإساءة اللفظية، وسوء الخدمة)
 export const RATING_TAGS_CAPTAIN_LOW = [
   "تأخير بالوصول",
   "جودة تحتاج تحسين",
   "اختلاف بالسعر",
   "تواصل يحتاج متابعة",
+] as const;
+
+export const RATING_TAGS_VEHICLE_LOW = [
+  "لم يشغل التبريد",
+  "إساءة لفظية في المركبة",
+  "تأخير مبالغ فيه بالوصول",
+  "سلوك قيادة غير آمن",
+] as const;
+
+export const RATING_TAGS_CRAFT_LOW = [
+  "خدمة سيئة / غير متقنة",
+  "إساءة بالتعامل أو لفظية",
+  "تأخر كبير عن الموعد",
+  "اختلاف بالسعر عن المتفق عليه",
 ] as const;
 
 export const RATING_TAGS_CUSTOMER_HIGH = [
@@ -106,10 +135,18 @@ export function ratingLevelFor(stars: number): RatingLevel | null {
   return RATING_LEVELS[n - 1] ?? null;
 }
 
-export function ratingTagsFor(stars: number, target: RatingTarget = "captain"): readonly string[] {
+export type RatingTargetType = "captain" | "vehicle" | "craft" | "customer";
+
+export function ratingTagsFor(stars: number, target: RatingTargetType = "captain"): readonly string[] {
   if (stars < 1) return [];
   if (target === "customer") {
     return stars >= 4 ? RATING_TAGS_CUSTOMER_HIGH : RATING_TAGS_CUSTOMER_LOW;
+  }
+  if (target === "vehicle") {
+    return stars >= 4 ? RATING_TAGS_VEHICLE_HIGH : RATING_TAGS_VEHICLE_LOW;
+  }
+  if (target === "craft") {
+    return stars >= 4 ? RATING_TAGS_CRAFT_HIGH : RATING_TAGS_CRAFT_LOW;
   }
   return stars >= 4 ? RATING_TAGS_CAPTAIN_HIGH : RATING_TAGS_CAPTAIN_LOW;
 }

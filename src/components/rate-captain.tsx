@@ -8,7 +8,7 @@ import {
   ratingLevelFor,
   ratingTagsFor,
   saveRatingHighlights,
-  type RatingTarget,
+  type RatingTargetType,
 } from "@/lib/rating-ux";
 import { useApp } from "@/lib/store";
 
@@ -107,7 +107,7 @@ export function InteractiveStarRow({
 export function RateCaptain({
   requestId,
   name = "",
-  title = "تقييم الكابتن",
+  title = "تقييم الخدمة والتبليغ عن ملاحظات",
   dark = false,
   target = "captain",
 }: {
@@ -115,7 +115,7 @@ export function RateCaptain({
   name?: string;
   title?: string;
   dark?: boolean;
-  target?: RatingTarget;
+  target?: RatingTargetType;
 }) {
   const rateCaptain = useApp((s) => s.rateCaptain);
   const [picked, setPicked] = useState(0);
@@ -144,6 +144,13 @@ export function RateCaptain({
     if (picked < 1) return;
     if (selectedTags.length > 0) {
       saveRatingHighlights(requestId, selectedTags);
+      if (picked <= 3) {
+        try {
+          useApp.getState().openDispute(requestId, `[بلاغ إساءة / تقييم ${picked} نجوم]: ${selectedTags.join(", ")}`, "customer");
+        } catch {
+          /* fallback */
+        }
+      }
     }
     rateCaptain(requestId, picked);
     if (picked >= 4) {
