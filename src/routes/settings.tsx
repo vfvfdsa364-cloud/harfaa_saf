@@ -84,6 +84,7 @@ function SettingsPage() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteNote, setDeleteNote] = useState("");
   const [deleteReason, setDeleteReason] = useState("");
+  const [deleteScope, setDeleteScope] = useState("account");
   const [captainForm, setCaptainForm] = useState(false);
   const [publicCode, setPublicCode] = useState("");
   const t = useT();
@@ -136,10 +137,10 @@ function SettingsPage() {
       for (const attempt of tries) {
         try {
           if (attempt.phone) await resumeAccess({ data: { phone: attempt.phone, deviceKey: attempt.key } }).catch(() => undefined);
-          const result = await askAccountRemoval({ data: { phone: attempt.phone, deviceKey: attempt.key, reason } });
+          const result = await askAccountRemoval({ data: { phone: attempt.phone, deviceKey: attempt.key, reason, scope: deleteScope } });
           setDeleteAsk(false);
           setDeleteReason("");
-          setDeleteNote(result.pending ? "طلبك موجود عند فريق حرفة." : "وصل الطلب. الحذف النهائي للحساب كله بعد تدقيق الفريق.");
+          setDeleteNote(result.pending ? "طلبك موجود عند فريق حرفة." : "وصل الطلب فوراً. المعالجة خلال 7 أيام بعد تدقيق الفريق، دون انتظار 90 يوماً.");
           return;
         } catch (error) {
           last = error instanceof Error ? error.message : last;
@@ -617,6 +618,13 @@ function SettingsPage() {
               placeholder="سبب الحذف"
               className="min-h-20 rounded-2xl bg-white px-3 py-2 text-sm text-ink ring-1 ring-line"
             />
+            <select value={deleteScope} onChange={(event) => setDeleteScope(event.target.value)} className="h-11 rounded-2xl bg-white px-3 text-sm font-bold text-ink ring-1 ring-line">
+              <option value="account">حذف الحساب نهائياً</option>
+              <option value="messages">حذف المحادثات فقط</option>
+              <option value="location">حذف الموقع فقط</option>
+              <option value="files">حذف الصور والملفات فقط</option>
+              <option value="profile">حذف بيانات الملف دون إغلاق الحساب</option>
+            </select>
             <button
               type="button"
               disabled={deleteBusy}

@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { LegalPage } from "@/components/legal-page";
 import { resumeAccess } from "@/lib/access";
-import { askAccountRemoval } from "@/lib/account";
+import { askAccountRemoval, requestWebDeleteCode, submitWebDelete } from "@/lib/account";
 import { captainDeviceKey, deviceKey } from "@/lib/device-key";
 import { isIraqiPhone, rememberedCaptainPhone, toIraqiPhone } from "@/lib/phone";
 import { useApp } from "@/lib/store";
@@ -24,8 +24,12 @@ function PrivacyPage() {
   const role = useApp((s) => s.role);
   const [confirm, setConfirm] = useState(false);
   const [reason, setReason] = useState("");
+  const [scope, setScope] = useState("account");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [webPhone, setWebPhone] = useState("");
+  const [webCode, setWebCode] = useState("");
+  const [webSent, setWebSent] = useState(false);
   const [courtTaps, setCourtTaps] = useState(0);
   const accountPhone = (role === "captain" ? captain?.phone : phone) || phone;
   const accountName = ((role === "captain" ? captain?.name : customerName) || customerName).trim();
@@ -64,16 +68,47 @@ function PrivacyPage() {
       for (const attempt of tries) {
         try {
           if (attempt.phone) await resumeAccess({ data: { phone: attempt.phone, deviceKey: attempt.key } }).catch(() => undefined);
-          const result = await askAccountRemoval({ data: { phone: attempt.phone, deviceKey: attempt.key, reason: why } });
+          const result = await askAccountRemoval({ data: { phone: attempt.phone, deviceKey: attempt.key, reason: why, scope } });
           setConfirm(false);
           setReason("");
-          setNote(result.pending ? "طلبك موجود عند فريق حرفة." : "وصل الطلب. الحذف النهائي للحساب كله بعد تدقيق الفريق.");
+          setNote(result.pending ? "طلبك موجود عند فريق حرفة." : "وصل الطلب فوراً. المعالجة خلال 7 أيام بعد التدقيق.");
           return;
         } catch (error) {
           last = error instanceof Error ? error.message : last;
         }
       }
       setNote(last);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendWebCode() {
+    setBusy(true);
+    setNote("");
+    try {
+      await requestWebDeleteCode({ data: { phone: webPhone.replace(/\s/g, "") } });
+      setWebSent(true);
+      setNote("أُرسل رمز التحقق إلى الرقم. صلاحيته خمس دقائق.");
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : "تعذر إرسال الرمز.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendWebRequest() {
+    setBusy(true);
+    setNote("");
+    try {
+      const result = await submitWebDelete({
+        data: { phone: webPhone.replace(/\s/g, ""), code: webCode.replace(/\s/g, ""), reason, scope },
+      });
+      setWebCode("");
+      setReason("");
+      setNote(result.pending ? "طلبك موجود عند فريق حرفة." : "وصل الطلب من الويب. المعالجة خلال 7 أيام بعد التدقيق.");
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : "تعذر إرسال الطلب.");
     } finally {
       setBusy(false);
     }
@@ -125,10 +160,13 @@ function PrivacyPage() {
 
       <h2 className="pt-2 text-lg font-bold">المدة والحذف</h2>
       <p>
-        بيانات الجهاز تبقى حتى تحذف الحساب من هذه الصفحة. الحذف يتم من نفس الهاتف الذي يستخدم الحساب، ويمسح الطلبات والرسائل والصور والمستمسكات وملف الحرفي ورمز الإشعار والسجلات المرتبطة بالرقم. يمكنك أيضاً سحب إذن الموقع والميكروفون والصور والإشعارات من إعدادات الهاتف.
+        يُستقبل طلب الحذف فور إرساله من هذه الصفحة أو من الإعدادات أو من الرابط العام https://www.harfaa.com/privacy#delete-account. المعالجة المعلنة سبعة أيام بعد تدقيق الفريق، بلا مدة افتراضية من 90 يوماً. حذف التطبيق من الهاتف ليس طلباً للحذف.
       </p>
       <p>
-        قد يبقى رقم الهاتف وحده في سجل منع الإساءة إذا كان الحساب محظوراً، بلا اسم ولا صورة ولا محادثة. سجل طلب الحذف يُحفظ بلا محتوى العمل. إذا تعذر الحذف من التطبيق، راسل security@harfaa.com من رقم الحساب.
+        عند الموافقة يُحذف الملف الشخصي والجلسات والأجهزة الموثوقة والصور والملفات والموقع والمحادثات. تبقى السجلات المالية خمس سنوات، وسجلات النزاع والطلبات المغلقة ثلاث سنوات بعد إغلاقها، ورقم الحظر إن وُجد. هذه السجلات منفصلة عن الملف ولا تُعرض في التطبيق بعد الحذف. نسخ Neon الاحتياطية تتقادم خلال سبعة أيام ولا تُستخدم لإعادة حساب محذوف.
+      </p>
+      <p>
+        إذا كان هناك طلب عمل جارٍ يُؤجَّل الحذف حتى يُغلق، حتى لا تضيع حقوق الزبون أو الكابتن. يمكنك طلب حذف المحادثات أو الموقع أو الصور أو بيانات الملف دون إغلاق الحساب.
       </p>
 
       <h2 className="pt-2 text-lg font-bold">المصادقة الثنائية</h2>
@@ -182,22 +220,42 @@ function PrivacyPage() {
         <p>القانون العراقي أولاً، ثم القوانين العربية المنطبقة، ثم القواعد الدولية مثل حماية البيانات الأوروبية حيث تنطبق ومن غير أن تُسقط القانون العراقي. يمكنك حذف الحساب من هذه الصفحة ومن الهاتف نفسه. يُحذف الملف والطلبات والرسائل والصور والأوراق واشتراك الإشعار المرتبط بالرقم. قد يبقى حظر إساءة برقم الهاتف فقط. راسل security@harfaa.com. هذه الصفحة هي سياسة الخصوصية العلنية: https://harfaa.com/privacy</p>
       </div>
 
-      <h2 id="delete-account" className="scroll-mt-24 pt-2 text-lg font-bold">حذف الحساب</h2>
-      <p>لكل من سجّل رقماً عراقياً، زبون أو كابتن. الرغبة تفتح الطلب، وفريق حرفة يحذف الحساب كله بعد التدقيق.</p>
+      <h2 id="delete-account" className="scroll-mt-24 pt-2 text-lg font-bold">حذف الحساب والبيانات</h2>
+      <p>الرابط العام، من داخل التطبيق أو من المتصفح دون تثبيت التطبيق: https://www.harfaa.com/privacy#delete-account. التحقق من صاحب الرقم لازم قبل تنفيذ الحذف.</p>
       {registered && accountName ? <p className="text-center font-semibold">{accountName}</p> : null}
+      <select value={scope} onChange={(event) => setScope(event.target.value)} className="h-11 rounded-xl bg-white px-3 text-sm font-bold text-[#10233d] ring-1 ring-line">
+        <option value="account">حذف الحساب نهائياً</option>
+        <option value="messages">حذف المحادثات فقط</option>
+        <option value="location">حذف الموقع فقط</option>
+        <option value="files">حذف الصور والملفات فقط</option>
+        <option value="profile">حذف بيانات الملف دون إغلاق الحساب</option>
+      </select>
       {confirm ? (
         <div className="grid gap-2">
           <textarea value={reason} onChange={(event) => setReason(event.target.value.slice(0, 180))} placeholder="سبب الحذف" className="min-h-20 rounded-xl bg-white px-3 py-2 text-sm text-[#10233d] ring-1 ring-line" />
           <button type="button" disabled={busy} onClick={() => void eraseNow()} className="h-12 rounded-xl bg-[#9f1d1d] px-4 font-bold text-white disabled:opacity-50">
-            {busy ? "جارٍ الإرسال…" : "إرسال طلب الحذف"}
+            {busy ? "جارٍ الإرسال…" : "إرسال الطلب من هذا الهاتف"}
           </button>
           {!busy ? <button type="button" onClick={() => setConfirm(false)} className="h-11 text-sm font-bold text-stone">تراجع</button> : null}
         </div>
       ) : (
         <button type="button" onClick={() => { setConfirm(true); setNote(""); }} className="h-12 rounded-xl bg-[#9f1d1d] px-4 font-bold text-white">
-          طلب حذف الحساب
+          طلب الحذف من هذا الهاتف
         </button>
       )}
+      <div className="grid gap-2 rounded-2xl bg-white/70 p-3 ring-1 ring-line">
+        <p className="text-sm font-bold">من خارج التطبيق</p>
+        <p className="text-sm">اكتب الرقم العراقي المسجّل. يصلك رمز تحقق، ثم يُفتح الطلب للفريق. لا يُحذف شيء قبل التحقق والتدقيق.</p>
+        <input value={webPhone} onChange={(event) => setWebPhone(event.target.value.replace(/[^\d]/g, "").slice(0, 11))} placeholder="07xxxxxxxxx" dir="ltr" inputMode="numeric" className="h-11 rounded-xl bg-white px-3 text-sm ring-1 ring-line" />
+        <button type="button" disabled={busy} onClick={() => void sendWebCode()} className="h-11 rounded-xl bg-[#10233d] text-sm font-bold text-white disabled:opacity-50">إرسال رمز التحقق</button>
+        {webSent ? (
+          <>
+            <input value={webCode} onChange={(event) => setWebCode(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="رمز التحقق" dir="ltr" inputMode="numeric" className="h-11 rounded-xl bg-white px-3 text-sm ring-1 ring-line" />
+            <textarea value={reason} onChange={(event) => setReason(event.target.value.slice(0, 180))} placeholder="سبب الحذف" className="min-h-20 rounded-xl bg-white px-3 py-2 text-sm text-[#10233d] ring-1 ring-line" />
+            <button type="button" disabled={busy} onClick={() => void sendWebRequest()} className="h-12 rounded-xl bg-[#9f1d1d] font-bold text-white disabled:opacity-50">إرسال طلب الحذف</button>
+          </>
+        ) : null}
+      </div>
       {note && <p className="font-semibold">{note}</p>}
     </LegalPage>
   );

@@ -391,6 +391,14 @@ export const pushLiveJob = createServerFn({ method: "POST" })
       const { accountHold } = await import("@/lib/access.server");
       if (actor.role !== "owner" && await accountHold(sql, actor.phone, "customer")) throw new Error("حسابك قيد المراجعة");
     }
+    if (!prev || data.status === "new" || data.status === "searching") {
+      const pendingDelete = await sql<{ id: number }>`
+        select id from privacy_requests
+        where phone = ${actor.phone} and kind = 'delete' and scope = 'account' and status in ('asked', 'held')
+        limit 1
+      `.catch(() => [] as { id: number }[]);
+      if (pendingDelete[0] && actor.role !== "owner") throw new Error("طلب حذف الحساب قيد المعالجة. لا تُستقبل طلبات جديدة حتى يكتمل التدقيق.");
+    }
     if (prev && !involved(prev, data)) throw new Error("لا تملك هذا الطلب");
     if (actor.role === "captain" && data.status === "accepted" && prev?.status !== "accepted") {
       const { assertDeviceApproved } = await import("@/lib/device-bind.server");

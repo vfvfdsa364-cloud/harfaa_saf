@@ -1240,9 +1240,10 @@ function DeleteQueue() {
     setBusy(id);
     setNote("");
     try {
-      await decideDeleteRequest({ data: { id, accept } });
-      setRows((current) => current.filter((row) => row.id !== id));
-      setNote(accept ? "حُذف الحساب نهائياً بعد التدقيق." : "رُفض الطلب. الحساب بقي.");
+      const result = await decideDeleteRequest({ data: { id, accept } });
+      const next = await listDeleteRequests();
+      setRows(next);
+      setNote(result.held ? result.reason : accept ? "نُفّذ القرار. السجلات القانونية المستثناة بقيت منفصلة عن الملف." : "رُفض الطلب. الحساب بقي.");
     } catch (reason) {
       setNote(reason instanceof Error ? reason.message : "تعذر تنفيذ القرار.");
     } finally {
@@ -1260,18 +1261,31 @@ function DeleteQueue() {
   return (
     <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
       <h2 className="text-sm font-bold">طلبات حذف الحساب</h2>
-      <p className="mt-1 text-xs leading-6 text-stone">لكل من سجّل رقماً عراقياً، زبون أو كابتن. بعد تدقيق السبب يُحذف الحساب كله.</p>
+      <p className="mt-1 text-xs leading-6 text-stone">يظهر الرمز التعريفي، لا الرقم الوطني. الطلب يُستقبل فوراً، والتنفيذ بعد التدقيق خلال 7 أيام. السجلات المالية والنزاعات لا تُحذف.</p>
       <div className="mt-3 grid gap-2">
-        {rows.map((row) => (
-          <article key={row.id} className="rounded-2xl bg-white p-3 ring-1 ring-line">
-            <p className="text-sm font-bold">{row.name || "حساب"} · {row.who === "captain" ? "كابتن" : "زبون"} · <span dir="ltr">{row.phone}</span></p>
-            <p className="mt-1 text-sm leading-6">السبب: {row.reason}</p>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <button type="button" disabled={busy === row.id} onClick={() => void decide(row.id, true)} className="h-10 rounded-xl bg-[#9f1d1d] text-xs font-bold text-white disabled:opacity-50">بعد التدقيق: احذف نهائياً</button>
-              <button type="button" disabled={busy === row.id} onClick={() => void decide(row.id, false)} className="h-10 rounded-xl bg-white text-xs font-bold ring-1 ring-line disabled:opacity-50">إبقاء الحساب</button>
-            </div>
-          </article>
-        ))}
+        {rows.map((row) => {
+          const open = row.status === "asked" || row.status === "held";
+          const kind = row.scope === "messages" ? "محادثات" : row.scope === "location" ? "موقع" : row.scope === "files" ? "ملفات" : row.scope === "profile" ? "ملف دون إغلاق" : "حساب كامل";
+          const when = row.createdAt ? new Date(row.createdAt).toLocaleString("ar-IQ") : "";
+          const done = row.finishedAt ? new Date(row.finishedAt).toLocaleString("ar-IQ") : "";
+          return (
+            <article key={row.id} className="rounded-2xl bg-white p-3 ring-1 ring-line">
+              <p className="text-sm font-bold">{row.userCode || "بلا رمز"} · {row.who === "captain" ? "كابتن" : "زبون"} · {kind}</p>
+              <p className="mt-1 text-xs text-stone" dir="ltr">{row.phone}</p>
+              <p className="mt-1 text-sm leading-6">الحالة: {row.status === "held" ? "مؤجّل لطلب جارٍ" : row.status === "done" ? "مكتمل" : row.status === "rejected" ? "مرفوض" : "بانتظار التدقيق"} · {when}</p>
+              <p className="mt-1 text-sm leading-6">السبب: {row.reason}</p>
+              {row.heldReason ? <p className="mt-1 text-xs leading-5 text-[#9f1d1d]">{row.heldReason}</p> : null}
+              {row.retained ? <p className="mt-1 text-xs leading-5 text-stone">المستثنى: {row.retained}</p> : null}
+              {done ? <p className="mt-1 text-xs text-stone">اكتمل: {done}</p> : null}
+              {open ? (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <button type="button" disabled={busy === row.id} onClick={() => void decide(row.id, true)} className="h-10 rounded-xl bg-[#9f1d1d] text-xs font-bold text-white disabled:opacity-50">بعد التدقيق: نفّذ</button>
+                  <button type="button" disabled={busy === row.id} onClick={() => void decide(row.id, false)} className="h-10 rounded-xl bg-white text-xs font-bold ring-1 ring-line disabled:opacity-50">إبقاء الحساب</button>
+                </div>
+              ) : null}
+            </article>
+          );
+        })}
       </div>
       {note ? <p className="mt-2 text-xs font-bold">{note}</p> : null}
     </section>

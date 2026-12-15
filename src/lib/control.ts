@@ -1021,12 +1021,34 @@ export const listDeleteRequests = createServerFn({ method: "GET" })
     `;
     await sql`alter table privacy_requests add column if not exists status text not null default ''`;
     await sql`alter table privacy_requests add column if not exists who text not null default ''`;
-    const rows = await sql<{ id: number; phone: string; note: string; created_at: number; name: string | null; who: string | null; role: string | null }>`
-      select r.id, r.phone, r.note, r.created_at, r.who, m.name, m.role
+    await sql`alter table privacy_requests add column if not exists scope text not null default 'account'`;
+    await sql`alter table privacy_requests add column if not exists user_code text not null default ''`;
+    await sql`alter table privacy_requests add column if not exists held_reason text not null default ''`;
+    await sql`alter table privacy_requests add column if not exists finished_at bigint not null default 0`;
+    await sql`alter table privacy_requests add column if not exists retained text not null default ''`;
+    await sql`alter table members add column if not exists user_code text`.catch(() => undefined);
+    const rows = await sql<{
+      id: number;
+      phone: string;
+      note: string;
+      created_at: number;
+      name: string | null;
+      who: string | null;
+      role: string | null;
+      scope: string | null;
+      user_code: string | null;
+      status: string | null;
+      held_reason: string | null;
+      finished_at: number | null;
+      retained: string | null;
+      member_code: string | null;
+    }>`
+      select r.id, r.phone, r.note, r.created_at, r.who, r.scope, r.user_code, r.status,
+             r.held_reason, r.finished_at, r.retained, m.name, m.role, m.user_code as member_code
       from privacy_requests r
       left join members m on m.phone = r.phone
-      where r.kind = 'delete' and r.status = 'asked'
-      order by r.created_at desc
+      where r.kind = 'delete' and r.status in ('asked', 'held', 'done', 'rejected')
+      order by case when r.status in ('asked', 'held') then 0 else 1 end, r.created_at desc
       limit 40
     `;
     return rows.map((row) => ({
@@ -1035,6 +1057,12 @@ export const listDeleteRequests = createServerFn({ method: "GET" })
       reason: row.note,
       name: row.name || "",
       who: row.who || row.role || "",
+      scope: row.scope || "account",
+      userCode: row.user_code || row.member_code || "",
+      status: row.status || "asked",
+      heldReason: row.held_reason || "",
+      finishedAt: Number(row.finished_at || 0),
+      retained: row.retained || "",
       createdAt: Number(row.created_at),
     }));
   });
@@ -1049,33 +1077,81 @@ export const decideDeleteRequest = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const sql = await openOwner("decideDeleteRequest");
     await sql`alter table privacy_requests add column if not exists status text not null default ''`;
-    const rows = await sql<{ phone: string; status: string }>`
-      select phone, status from privacy_requests where id = ${data.id} and kind = 'delete' limit 1
+    await sql`alter table privacy_requests add column if not exists scope text not null default 'account'`;
+    await sql`alter table privacy_requests add column if not exists user_code text not null default ''`;
+    await sql`alter table privacy_requests add column if not exists held_reason text not null default ''`;
+    await sql`alter table privacy_requests add column if not exists finished_at bigint not null default 0`;
+    await sql`alter table privacy_requests add column if not exists retained text not null default ''`;
+    await sql`
+      create table if not exists privacy_audit (
+        id bigserial primary key,
+        request_id bigint not null default 0,
+        user_code text not null default '',
+        action text not null,
+        actor text not null,
+        created_at bigint not null
+      )
+    `;
+    const rows = await sql<{ phone: string; status: string; scope: string; user_code: string }>`
+      select phone, status, scope, user_code from privacy_requests where id = ${data.id} and kind = 'delete' limit 1
     `;
     const row = rows[0];
-    if (!row || row.status !== "asked") throw new Error("الطلب لم يعد معلقاً");
-    if (!data.accept) {
-      await sql`update privacy_requests set status = 'rejected' where id = ${data.id}`;
-      return { ok: true as const, removed: false as const };
-    }
+    if (!row || (row.status !== "asked" && row.status !== "held")) throw new Error("الطلب لم يعد معلقاً");
     const now = Date.now();
-    const people = await sql<{ name: string }>`select name from members where phone = ${row.phone} limit 1`;
-    await stampRenew(sql, [row.phone]);
-    await wipePhone(sql, row.phone);
-    await sql`delete from job_messages where job_id in (select id from live_jobs where phone = ${row.phone} or owner_phone = ${row.phone})`.catch(() => undefined);
-    await sql`delete from live_jobs where phone = ${row.phone} or owner_phone = ${row.phone}`.catch(() => undefined);
-    await sql`delete from push_subs where phone = ${row.phone}`.catch(() => undefined);
-    await sql`delete from wallet_receipts where phone = ${row.phone}`.catch(() => undefined);
-    await sql`delete from captain_wallet where phone = ${row.phone}`.catch(() => undefined);
-    await sql`delete from wallet_charges where phone = ${row.phone}`.catch(() => undefined);
-    await sql`delete from wallet_logs where phone = ${row.phone}`.catch(() => undefined);
-    await sql`delete from account_devices where phone = ${row.phone}`.catch(() => undefined);
+    const scope = row.scope || "account";
+    if (!data.accept) {
+      await sql`update privacy_requests set status = 'rejected', finished_at = ${now} where id = ${data.id}`;
+      await sql`
+        insert into privacy_audit (request_id, user_code, action, actor, created_at)
+        values (${data.id}, ${row.user_code || ""}, ${"rejected"}, ${"owner"}, ${now})
+      `;
+      return { ok: true as const, removed: false as const, held: false as const, reason: "" };
+    }
+    const openJob = await sql<{ id: string }>`
+      select id from live_jobs
+      where (phone = ${row.phone} or owner_phone = ${row.phone})
+        and status not in ('done', 'cancelled')
+      limit 1
+    `.catch(() => [] as { id: string }[]);
+    if (openJob[0]) {
+      const held = "يوجد طلب جارٍ. لا يُحذف الحساب ولا بياناته حتى يُغلق، حتى لا تضيع حقوق الزبون أو الكابتن.";
+      await sql`update privacy_requests set status = 'held', held_reason = ${held} where id = ${data.id}`;
+      await sql`
+        insert into privacy_audit (request_id, user_code, action, actor, created_at)
+        values (${data.id}, ${row.user_code || ""}, ${"held"}, ${"owner"}, ${now})
+      `;
+      return { ok: true as const, removed: false as const, held: true as const, reason: held };
+    }
+    const { retainedNote } = await import("@/lib/deletion-policy");
+    const kept = retainedNote(scope);
+    if (scope === "messages") {
+      await sql`delete from job_messages where job_id in (select id from live_jobs where phone = ${row.phone} or owner_phone = ${row.phone})`.catch(() => undefined);
+    } else if (scope === "location") {
+      await sql`update captain_settings set last_lat = null, last_lng = null, last_accuracy = null where captain_id = ${row.phone}`.catch(() => undefined);
+    } else if (scope === "files") {
+      await sql`delete from captain_files where phone = ${row.phone}`.catch(() => undefined);
+      await sql`delete from vehicle_papers where phone = ${row.phone}`.catch(() => undefined);
+      await sql`delete from private_verification_files where phone = ${row.phone}`.catch(() => undefined);
+    } else if (scope === "profile") {
+      await sql`update members set name = ${"مستخدم"} where phone = ${row.phone} and coalesce(role, '') <> 'owner'`.catch(() => undefined);
+    } else {
+      await wipePhone(sql, row.phone);
+      await sql`delete from job_messages where job_id in (select id from live_jobs where phone = ${row.phone} or owner_phone = ${row.phone})`.catch(() => undefined);
+      await sql`delete from push_subs where phone = ${row.phone}`.catch(() => undefined);
+      await sql`delete from account_devices where phone = ${row.phone}`.catch(() => undefined);
+      await sql`update account_sessions set revoked_at = ${now} where phone = ${row.phone}`.catch(() => undefined);
+      await sql`update captain_settings set last_lat = null, last_lng = null where captain_id = ${row.phone}`.catch(() => undefined);
+    }
     await sql`
-      insert into owner_trash (id, phone, label, days, purge_at, created_at)
-      values (${`t-${now}-${row.phone}`}, ${row.phone}, ${people[0]?.name || row.phone}, ${30}, ${now + 30 * 24 * 60 * 60 * 1000}, ${now})
-    `.catch(() => undefined);
-    await sql`update privacy_requests set status = 'done' where id = ${data.id}`;
-    return { ok: true as const, removed: true as const };
+      update privacy_requests
+      set status = 'done', finished_at = ${now}, retained = ${kept}, held_reason = ''
+      where id = ${data.id}
+    `;
+    await sql`
+      insert into privacy_audit (request_id, user_code, action, actor, created_at)
+      values (${data.id}, ${row.user_code || ""}, ${scope === "account" ? "purged-profile" : `purged-${scope}`}, ${"owner"}, ${now})
+    `;
+    return { ok: true as const, removed: true as const, held: false as const, reason: kept };
   });
 
 export const liftBan = createServerFn({ method: "POST" })

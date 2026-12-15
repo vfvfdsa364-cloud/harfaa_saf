@@ -160,14 +160,16 @@ export const requestDeleteCode = createServerFn({ method: "POST" })
 
 export const askAccountRemoval = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
-    const row = (input ?? {}) as { phone?: string; deviceKey?: string; reason?: string };
+    const row = (input ?? {}) as { phone?: string; deviceKey?: string; reason?: string; scope?: string };
     const deviceKey = String(row.deviceKey ?? "");
     const reason = String(row.reason ?? "").replace(/\s+/g, " ").trim();
     const phone = String(row.phone ?? "").replace(/\s/g, "");
+    const scope = String(row.scope ?? "account");
     if (!/^[A-Za-z0-9_-]{43,128}$/.test(deviceKey)) throw new Error("تعذر تثبيت هذا الجهاز.");
     if (reason.length < 3 || reason.length > 180) throw new Error("اكتب سبب الحذف.");
     if (phone && !/^07\d{9}$/.test(phone)) throw new Error("رقم الهاتف غير صالح.");
-    return { phone, deviceKey, reason };
+    if (!["account", "messages", "location", "files", "profile"].includes(scope)) throw new Error("نوع الحذف غير صالح.");
+    return { phone, deviceKey, reason, scope };
   })
   .handler(async ({ data }) => {
     const { requireActor } = await import("@/lib/access.server");
@@ -185,18 +187,129 @@ export const askAccountRemoval = createServerFn({ method: "POST" })
     if (actor.role !== "customer" && actor.role !== "captain") throw new Error("رقم حرفة لا يُطلب حذفه من التطبيق.");
     if (actor.phone === (await ownerHandset())) throw new Error("رقم حرفة لا يُطلب حذفه من التطبيق.");
     const sql = await db();
-    await sql`alter table privacy_requests add column if not exists status text not null default ''`;
-    await sql`alter table privacy_requests add column if not exists who text not null default ''`;
+    await ensurePrivacyColumns(sql);
     const open = await sql<{ id: number }>`
       select id from privacy_requests
-      where phone = ${actor.phone} and kind = 'delete' and status = 'asked'
+      where phone = ${actor.phone} and kind = 'delete' and status in ('asked', 'held')
       limit 1
     `;
     if (open[0]) return { ok: true as const, pending: true as const };
+    const codeRows = await sql<{ user_code: string | null }>`
+      select user_code from members where phone = ${actor.phone} limit 1
+    `.catch(() => [] as { user_code: string | null }[]);
+    const userCode = String(codeRows[0]?.user_code ?? "");
     await sql`
-      insert into privacy_requests (phone, kind, note, created_at, status, who)
-      values (${actor.phone}, ${"delete"}, ${data.reason}, ${Date.now()}, ${"asked"}, ${actor.role})
+      insert into privacy_requests (phone, kind, note, created_at, status, who, scope, user_code, retained)
+      values (${actor.phone}, ${"delete"}, ${data.reason}, ${Date.now()}, ${"asked"}, ${actor.role}, ${data.scope}, ${userCode}, ${""})
     `;
+    await writePrivacyAudit(sql, 0, userCode, "requested", actor.role);
+    return { ok: true as const, pending: false as const };
+  });
+
+async function ensurePrivacyColumns(sql: Awaited<ReturnType<typeof db>>) {
+  await sql`alter table privacy_requests add column if not exists status text not null default ''`;
+  await sql`alter table privacy_requests add column if not exists who text not null default ''`;
+  await sql`alter table privacy_requests add column if not exists scope text not null default 'account'`;
+  await sql`alter table privacy_requests add column if not exists user_code text not null default ''`;
+  await sql`alter table privacy_requests add column if not exists held_reason text not null default ''`;
+  await sql`alter table privacy_requests add column if not exists finished_at bigint not null default 0`;
+  await sql`alter table privacy_requests add column if not exists retained text not null default ''`;
+  await sql`
+    create table if not exists privacy_audit (
+      id bigserial primary key,
+      request_id bigint not null default 0,
+      user_code text not null default '',
+      action text not null,
+      actor text not null,
+      created_at bigint not null
+    )
+  `;
+}
+
+async function writePrivacyAudit(sql: Awaited<ReturnType<typeof db>>, requestId: number, userCode: string, action: string, actor: string) {
+  await sql`
+    insert into privacy_audit (request_id, user_code, action, actor, created_at)
+    values (${requestId}, ${userCode}, ${action}, ${actor}, ${Date.now()})
+  `.catch(() => undefined);
+}
+
+export const requestWebDeleteCode = createServerFn({ method: "POST" })
+  .validator((input: unknown) => ({ phone: cleanPhone((input as { phone?: string } | null)?.phone) }))
+  .handler(async ({ data }) => {
+    const now = Date.now();
+    const request = getRequest();
+    const ip = request?.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "0";
+    if (!consumeRate(claimHits, `web-delete:${data.phone}`, 3, SEND_WINDOW_MS, now).ok) throw new Error("طلبات الرمز كثيرة. انتظر عشر دقائق.");
+    if (!consumeRate(claimHits, `web-delete-ip:${ip}`, 8, SEND_WINDOW_MS, now).ok) throw new Error("طلبات الرمز كثيرة. انتظر عشر دقائق.");
+    const sql = await db();
+    const members = await sql<{ phone: string }>`select phone from members where phone = ${data.phone} limit 1`;
+    if (!members[0]) throw new Error("لا يوجد حساب مسجّل بهذا الرقم.");
+    if (data.phone === (await ownerHandset())) throw new Error("رقم حرفة لا يُطلب حذفه من التطبيق.");
+    const { smsConfigured, sendSms } = await import("@/lib/sms.server");
+    if (!smsConfigured()) throw new Error("التحقق بالرسالة غير مفعّل. أرسل الطلب من الهاتف المسجّل، أو راسل security@harfaa.com.");
+    const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
+    await sql`
+      insert into delete_codes (phone, code_hash, code_plain, expires_at, used_at, attempts, sent_at, sends)
+      values (${data.phone}, ${hashValue(code)}, ${""}, ${now + CODE_MS}, null, 0, ${now}, 1)
+      on conflict (phone) do update set
+        code_hash = excluded.code_hash,
+        code_plain = '',
+        expires_at = excluded.expires_at,
+        used_at = null,
+        attempts = 0,
+        sent_at = excluded.sent_at
+    `;
+    try {
+      await sendSms(data.phone, code);
+    } catch (error) {
+      await sql`delete from delete_codes where phone = ${data.phone}`;
+      throw error;
+    }
+    return { ok: true as const };
+  });
+
+export const submitWebDelete = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const row = (input ?? {}) as { phone?: string; code?: string; reason?: string; scope?: string };
+    const code = String(row.code ?? "").replace(/\s/g, "");
+    const reason = String(row.reason ?? "").replace(/\s+/g, " ").trim();
+    const scope = String(row.scope ?? "account");
+    if (!/^\d{6}$/.test(code)) throw new Error("اكتب رمز التحقق.");
+    if (reason.length < 3 || reason.length > 180) throw new Error("اكتب سبب الحذف.");
+    if (!["account", "messages", "location", "files", "profile"].includes(scope)) throw new Error("نوع الحذف غير صالح.");
+    return { phone: cleanPhone(row.phone), code, reason, scope };
+  })
+  .handler(async ({ data }) => {
+    if (data.phone === (await ownerHandset())) throw new Error("رقم حرفة لا يُطلب حذفه من التطبيق.");
+    const sql = await db();
+    const rows = await sql<{ code_hash: string; expires_at: number; used_at: number | null; attempts: number }>`
+      select code_hash, expires_at, used_at, attempts from delete_codes where phone = ${data.phone} limit 1
+    `;
+    const row = rows[0];
+    if (!row || row.used_at || Number(row.expires_at) < Date.now()) throw new Error("الرمز غير صالح أو انتهت مدته.");
+    if (Number(row.attempts) >= MAX_TRIES) throw new Error("محاولات كثيرة. حاول لاحقاً.");
+    if (!sameHash(row.code_hash, hashValue(data.code))) {
+      await sql`update delete_codes set attempts = attempts + 1 where phone = ${data.phone}`;
+      throw new Error("الرمز غير صحيح.");
+    }
+    await sql`update delete_codes set used_at = ${Date.now()}, code_plain = '' where phone = ${data.phone}`;
+    await ensurePrivacyColumns(sql);
+    const members = await sql<{ role: string; user_code: string | null }>`
+      select role, user_code from members where phone = ${data.phone} limit 1
+    `;
+    if (!members[0] || (members[0].role !== "customer" && members[0].role !== "captain")) throw new Error("لا يوجد حساب مسجّل بهذا الرقم.");
+    const open = await sql<{ id: number }>`
+      select id from privacy_requests
+      where phone = ${data.phone} and kind = 'delete' and status in ('asked', 'held')
+      limit 1
+    `;
+    if (open[0]) return { ok: true as const, pending: true as const };
+    const userCode = String(members[0].user_code ?? "");
+    await sql`
+      insert into privacy_requests (phone, kind, note, created_at, status, who, scope, user_code, retained)
+      values (${data.phone}, ${"delete"}, ${data.reason}, ${Date.now()}, ${"asked"}, ${members[0].role}, ${data.scope}, ${userCode}, ${""})
+    `;
+    await writePrivacyAudit(sql, 0, userCode, "requested-web", "user");
     return { ok: true as const, pending: false as const };
   });
 
