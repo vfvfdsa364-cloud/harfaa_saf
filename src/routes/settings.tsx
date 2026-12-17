@@ -15,7 +15,7 @@ import { useApp, type Lang, type ThemeMode } from "@/lib/store";
 import { captainDeviceKey, deviceKey, forgetEdition } from "@/lib/device-key";
 import { resumeAccess } from "@/lib/access";
 import { askAccountRemoval } from "@/lib/account";
-import { checkSessionStatus, lockAccount, signOutAccount } from "@/lib/access";
+import { checkSessionStatus, signOutAccount } from "@/lib/access";
 import { listNotices } from "@/lib/notices";
 import { previewOrderRingtone, primeAudio, stopAlarm } from "@/lib/chime";
 import { buildNewOrderFx, buildStatusUpdateFx, emitOrderFx, resetOrderFxDedupe } from "@/lib/order-fx";
@@ -690,8 +690,6 @@ function AccountSecurityCard({
     deviceLockEnabled?: boolean;
   } | null>(null);
   const [checking, setChecking] = useState(false);
-  const [lockBusy, setLockBusy] = useState(false);
-  const [lockNote, setLockNote] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [deviceNote, setDeviceNote] = useState("");
@@ -772,27 +770,6 @@ function AccountSecurityCard({
 
         {registered && (
           <div className="grid gap-2">
-            {status?.deviceLockEnabled === true && (
-              <button
-                type="button"
-                disabled={lockBusy}
-                onClick={() => {
-                  setLockNote("");
-                  setLockBusy(true);
-                  void (async () => {
-                    const key = await resolveKey();
-                    await lockAccount({ data: { phone, deviceKey: key } });
-                    setLockNote("أُمّن الحساب على هذا الجهاز فقط وأُلغيت الجلسات الأخرى.");
-                    await verifySession();
-                  })()
-                    .catch((reason) => setLockNote(reason instanceof Error ? reason.message : "تعذر تأمين الحساب."))
-                    .finally(() => setLockBusy(false));
-                }}
-                className="h-11 w-full rounded-xl bg-[#123a66] text-sm font-bold text-white disabled:opacity-60"
-              >
-                {lockBusy ? "جارٍ التأمين..." : "تأمين الحساب على هذا الجهاز فقط"}
-              </button>
-            )}
             <button
               type="button"
               disabled={checking}
@@ -801,7 +778,6 @@ function AccountSecurityCard({
             >
               {checking ? "جارٍ الفحص..." : "إعادة التحقق من صحة الجلسة"}
             </button>
-            {lockNote && <p className="text-xs font-bold text-[#123a66]">{lockNote}</p>}
           </div>
         )}
 

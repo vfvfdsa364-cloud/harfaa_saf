@@ -2,7 +2,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChartColumn, Cloud, CreditCard, Database, Globe, Lock, Mail, MapPin, Radio, Scale, Server, Shield, ShieldCheck, UserCheck, UserRound, Wrench } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { approveCaptainFile, banUser, changeOwnerPin, decideDeleteRequest, dropCaptainFile, factoryBackup, factoryReset, factoryWipe, liftBan, listDeleteRequests, memberFile, openDossier, openDossiers, ownerBrief, ownerLogin, ownerLogout, ownerMail, postMail, pruneStorageNow, rejectCaptainFile, sendNotice, setAppPower, setBrandMark, setDeviceLockOption, trashMember, unlockAccountDevices } from "@/lib/control";
+import { approveCaptainFile, banUser, changeOwnerPin, decideDeleteRequest, dropCaptainFile, factoryBackup, factoryReset, factoryWipe, liftBan, listDeleteRequests, memberFile, openDossier, openDossiers, ownerBrief, ownerLogin, ownerLogout, ownerMail, postMail, pruneStorageNow, rejectCaptainFile, sendNotice, setAppPower, setBrandMark, trashMember, unlockAccountDevices } from "@/lib/control";
 import { listCardOrders, listReceipts, mintVouchers, revealCard } from "@/lib/wallet";
 import { VOUCHER_AMOUNTS } from "@/lib/credit";
 import { BAN_REASONS } from "@/lib/ban-reasons";
@@ -23,7 +23,6 @@ import { OwnerSecurityFortress } from "@/components/owner-security-fortress";
 import { OwnerResidentVerifications } from "@/components/owner-resident-verifications";
 import { OwnerDisputesGuard } from "@/components/owner-disputes-guard";
 import { OwnerRadioDesk } from "@/components/owner-radio-desk";
-import { ownerLockAccount } from "@/lib/access";
 import { ownerIntrusions } from "@/lib/intrusion";
 
 function RaidList({ rows, deviceLockEnabled = true }) {
@@ -506,36 +505,6 @@ function OwnerPage() {
       run: () => { setAsk(null); void block(phone); },
     });
   }
-  function confirmLock(phone) {
-    setAsk({
-      title: "تأمين الحساب",
-      body: `يُغلق ${phone} على كل الأجهزة. لا يعود إلا إذا سجّل من جديد ووافقت على استمارته.`,
-      run: () => {
-        setAsk(null);
-        void ownerLockAccount({ data: { phone } })
-          .then(() => { act(`أُمّن حساب ${phone}`); flash("أُمّن الحساب"); })
-          .catch((reason) => flash(reason instanceof Error ? reason.message : "تعذر تأمين الحساب", true));
-      },
-    });
-  }
-  function confirmDeviceLockOption(enabled: boolean) {
-    setAsk({
-      title: enabled ? "إعادة تفعيل خيار التأمين على هذا الجهاز" : "حذف خيار التأمين على هذا الجهاز",
-      body: enabled
-        ? "سيظهر خيار «تأمين الحساب على هذا الجهاز فقط» في إعدادات المستخدمين وزر «تأمين» في جداول اللوحة."
-        : "سيُحذف خيار «تأمين الحساب على هذا الجهاز فقط» من إعدادات المستخدمين ومن جداول اللوحة، لأن تفعيله يبدّل ويقطع دخول المستخدمين على أجهزتهم.",
-      run: () => {
-        setAsk(null);
-        void setDeviceLockOption({ data: { enabled } })
-          .then((res) => {
-            setBrief((current) => (current ? { ...current, deviceLockEnabled: res.deviceLockEnabled } : current));
-            act(enabled ? "أُعيد تفعيل خيار التأمين على هذا الجهاز" : "حُذف خيار التأمين على هذا الجهاز");
-            flash(enabled ? "تمت إعادة تفعيل خيار التأمين" : "تم حذف خيار التأمين على هذا الجهاز من التطبيق واللوحة");
-          })
-          .catch((reason) => flash(reason instanceof Error ? reason.message : "تعذر تحديث خيار التأمين", true));
-      },
-    });
-  }
   function confirmUnlockDevices(phone) {
     setAsk({
       title: "فك تأمين أجهزة الحساب",
@@ -706,12 +675,6 @@ function OwnerPage() {
             onReject={(phone) => void rejectFile(phone)}
             onDrop={(phone) => void dropFile(phone)}
           />
-          <DeviceLockControlCard
-            enabled={brief.deviceLockEnabled !== false}
-            onDelete={() => confirmDeviceLockOption(false)}
-            onRestore={() => confirmDeviceLockOption(true)}
-            compact
-          />
           <Table
           title="الحرفيون"
           rows={captains}
@@ -725,20 +688,16 @@ function OwnerPage() {
             { id: "city", label: "المحافظة", value: (row) => cityName(row.city) },
             { id: "age", label: "العمر", value: (row) => row.age ? String(row.age) : "—" },
             { id: "score", label: "التقييم", value: (row) => { const rank = (brief.ranks ?? []).find((item) => item.phone === row.phone); return rank ? `${rank.score} · ${rank.reviews}` : "—"; } },
-            { id: "bin", label: " ", value: () => "", node: (row) => <span className="flex gap-1">{brief.deviceLockEnabled !== false && <button type="button" onClick={() => confirmLock(row.phone)} className="h-8 rounded-lg bg-[#123a66] px-2 text-[11px] font-bold text-white">تأمين</button>}<button type="button" onClick={() => confirmTrash(row.phone)} className="h-8 rounded-lg bg-sand/10 px-2 text-[11px] font-bold">سلة</button></span> },
+            { id: "bin", label: " ", value: () => "", node: (row) => <span className="flex gap-1"><button type="button" onClick={() => confirmTrash(row.phone)} className="h-8 rounded-lg bg-sand/10 px-2 text-[11px] font-bold">سلة</button></span> },
           ]}
         />
+
         </>
       )}
       {tab === "customers" && (
         <div className="grid gap-3">
         <DeleteQueue />
-        <DeviceLockControlCard
-          enabled={brief.deviceLockEnabled !== false}
-          onDelete={() => confirmDeviceLockOption(false)}
-          onRestore={() => confirmDeviceLockOption(true)}
-          compact
-        />
+
         <Table
           title="الزبائن"
           rows={customers}
@@ -751,7 +710,7 @@ function OwnerPage() {
             { id: "address", label: "العنوان", value: (row) => row.address || "—" },
             { id: "city", label: "المحافظة", value: (row) => cityName(row.city) },
             { id: "reach", label: "تواصل", value: () => "", node: (row) => <Reach phone={row.phone} /> },
-            { id: "bin", label: " ", value: () => "", node: (row) => <span className="flex gap-1">{brief.deviceLockEnabled !== false && <button type="button" onClick={() => confirmLock(row.phone)} className="h-8 rounded-lg bg-[#123a66] px-2 text-[11px] font-bold text-white">تأمين</button>}<button type="button" onClick={() => confirmTrash(row.phone)} className="h-8 rounded-lg bg-sand/10 px-2 text-[11px] font-bold">سلة</button></span> },
+            { id: "bin", label: " ", value: () => "", node: (row) => <span className="flex gap-1"><button type="button" onClick={() => confirmTrash(row.phone)} className="h-8 rounded-lg bg-sand/10 px-2 text-[11px] font-bold">سلة</button></span> },
           ]}
         />
         </div>
@@ -938,11 +897,7 @@ function OwnerPage() {
               فتح درع حرفة
             </button>
           </div>
-          <DeviceLockControlCard
-            enabled={brief.deviceLockEnabled !== false}
-            onDelete={() => confirmDeviceLockOption(false)}
-            onRestore={() => confirmDeviceLockOption(true)}
-          />
+
           <LiveStrip online={online} link={link} ping={ping} now={now} syncedAt={syncedAt} samples={samples} tape={tape} quiet={quiet} onToggle={() => { muted.current = !muted.current; setQuiet(muted.current); if (!muted.current) primeAudio(); }} />
           <button type="button" onClick={() => setNight((value) => !value)} className="h-11 rounded-2xl bg-paper text-sm font-bold text-ink ring-1 ring-line">{night ? "الوضع الفاتح" : "الوضع الداكن"}</button>
           {[
@@ -1358,49 +1313,6 @@ function Nav({ tab, badges, tone, onPick }) {
   );
 }
 
-function DeviceLockControlCard({ enabled, onDelete, onRestore, compact = false }) {
-  if (compact && !enabled) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#e8f7ee] px-4 py-2.5 text-[#146c36] ring-1 ring-[#146c36]/30">
-        <p className="text-xs font-bold">خيار «التأمين على هذا الجهاز» محذوف — دخول المستخدمين محمي من التبديل</p>
-        <button type="button" onClick={onRestore} className="h-8 rounded-xl bg-white px-3 text-[11px] font-bold text-[#146c36] ring-1 ring-[#146c36]/30">
-          إعادة تفعيله
-        </button>
-      </div>
-    );
-  }
-  return (
-    <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold">خيار «التأمين على هذا الجهاز فقط»</p>
-          <p className="mt-1 text-xs leading-5 text-stone">
-            {enabled
-              ? "مفعّل حالياً في إعدادات المستخدمين ولوحة المالك. هذا الخيار يقيّد الحساب بجهاز واحد ويلغي الجلسات الأخرى مما يبدّل دخول المستخدمين على أجهزتهم."
-              : "تم حذف خيار «تأمين الحساب على هذا الجهاز فقط» من إعدادات المستخدمين ومن جداول لوحة المالك، ولن تتبدل جلسات دخول المستخدمين على أجهزتهم."}
-          </p>
-        </div>
-        {enabled ? (
-          <button
-            type="button"
-            onClick={onDelete}
-            className="h-10 shrink-0 rounded-xl bg-[#9f1d1d] px-4 text-xs font-bold text-white"
-          >
-            حذف خيار التأمين على هذا الجهاز
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onRestore}
-            className="h-10 shrink-0 rounded-xl bg-[#146c36] px-4 text-xs font-bold text-white"
-          >
-            إعادة تفعيل الخيار
-          </button>
-        )}
-      </div>
-    </section>
-  );
-}
 
 function CaptainSheet({ person, brief, jobs, receipts, onClose, onBan, onTrash, onNotice, onUnlock }) {
   const rank = (brief.ranks ?? []).find((row) => row.phone === person.phone);
