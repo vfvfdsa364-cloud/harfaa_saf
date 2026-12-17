@@ -40,9 +40,11 @@ export const getControl = createServerFn({ method: "POST" }).handler(async () =>
   if (rows[0] && Number(rows[0].fee_rate) !== 10) {
     await sql`update app_control set fee_rate = ${10} where id = 1`;
   }
+  const { readDeviceLockEnabled } = await import("@/lib/app-power.server");
   return {
     feeRate: 10,
     trialOpen: TRIAL_FREE && rows[0]?.trial_open !== false,
+    deviceLockEnabled: await readDeviceLockEnabled().catch(() => true),
     customerWipe: Number(rows[0]?.customer_wipe) || 0,
     captainWipe: Number(rows[0]?.captain_wipe) || 0,
   };
@@ -607,13 +609,17 @@ export const ownerBrief = createServerFn({ method: "POST" })
     });
     const captainsAudience = memberRows.filter((row) => row.role === "كابتن").length;
     const customersAudience = memberRows.filter((row) => row.role !== "كابتن").length;
-    const { readAppOpen } = await import("@/lib/app-power.server");
-    const appOpen = await readAppOpen();
+    const { readAppOpen, readDeviceLockEnabled } = await import("@/lib/app-power.server");
+    const [appOpen, deviceLockEnabled] = await Promise.all([
+      readAppOpen(),
+      readDeviceLockEnabled().catch(() => true),
+    ]);
     return {
       version: APP_VERSION,
       feeRate,
       trialOpen: TRIAL_FREE && feeRows[0]?.trial_open !== false,
       appOpen,
+      deviceLockEnabled,
       open: count("new") + count("accepted"),
       done: count("done"),
       cancelled: count("cancelled"),
@@ -1334,5 +1340,29 @@ export const setTrial = createServerFn({ method: "POST" })
     await sql`update app_control set trial_open = ${open} where id = 1`;
     return { trialOpen: open };
   });
+
+export const setDeviceLockOption = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const row = (input ?? {}) as { enabled?: boolean };
+    return { enabled: row.enabled === true };
+  })
+  .handler(async ({ data }) => {
+    await openOwner("device_lock");
+    const { writeDeviceLockEnabled } = await import("@/lib/app-power.server");
+    return { deviceLockEnabled: await writeDeviceLockEnabled(data.enabled) };
+  });
+
+export const unlockAccountDevices = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const row = (input ?? {}) as { phone?: string };
+    const phone = String(row.phone ?? "").replace(/\s/g, "");
+    if (!/^07\d{9}$/.test(phone)) throw new Error("رقم الهاتف غير صالح.");
+    return { phone };
+  })
+  .handler(async ({ data }) => {
+    const { ownerUnlockMemberDevices } = await import("@/lib/access.server");
+    return ownerUnlockMemberDevices(data);
+  });
+
 
 

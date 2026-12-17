@@ -1355,6 +1355,10 @@ export async function openDeviceForPayment(phone: string, deviceKey: string) {
 }
 
 export async function lockAccountToDevice(data: { phone: string; deviceKey: string }) {
+  const { readDeviceLockEnabled } = await import("@/lib/app-power.server");
+  if (!(await readDeviceLockEnabled())) {
+    throw new Error("تم حذف خيار تأمين الحساب على هذا الجهاز من قِبل الإدارة.");
+  }
   const sql = await db();
   const phone = cleanPhone(data.phone);
   const keyHash = hashValue(validKey(data.deviceKey));
@@ -1453,18 +1457,25 @@ export async function checkAccountSessionStatus(data: { phone: string; deviceKey
         where phone = ${phone} and revoked_at is null and expires_at > ${now}
       `.catch(() => [{ c: sessionActive ? 1 : 0 }])
     : [{ c: 0 }];
+  const { readDeviceLockEnabled } = await import("@/lib/app-power.server");
+  const deviceLockEnabled = await readDeviceLockEnabled().catch(() => true);
   return {
     verified: deviceBound && memberActive,
     sessionActive,
     boundDevices: deviceBound ? devices.length : 0,
     activeSessions: Number(activeSessions[0]?.c ?? 0),
-    exclusive: deviceBound && devices.length === 1,
+    exclusive: deviceLockEnabled && deviceBound && devices.length === 1,
+    deviceLockEnabled,
   };
 }
 
 export async function ownerLockAccount(data: { phone: string }) {
   const { requireOwner } = await import("@/lib/owner-guard.server");
   const sql = await requireOwner("lock");
+  const { readDeviceLockEnabled } = await import("@/lib/app-power.server");
+  if (!(await readDeviceLockEnabled())) {
+    throw new Error("تم حذف خيار تأمين الحساب على هذا الجهاز من قِبل الإدارة.");
+  }
   const phone = cleanPhone(data.phone);
   const now = Date.now();
   await sql`update signed_devices set revoked_at = ${now} where phone = ${phone} and revoked_at is null`;
@@ -1481,6 +1492,33 @@ export async function ownerLockAccount(data: { phone: string }) {
   await sql`
     insert into admin_notices (id, phone, title, body, created_at)
     values (${`lock-${phone}-${now}`}, ${phone}, ${"تأمين الحساب"}, ${"أُمّن حسابك. سجّل من جهازك من جديد وانتظر موافقة فريق حرفة."}, ${now})
+  `.catch(() => undefined);
+  return { ok: true as const };
+}
+
+export async function ownerUnlockMemberDevices(data: { phone: string }) {
+  const { requireOwner } = await import("@/lib/owner-guard.server");
+  const sql = await requireOwner("device_unlock");
+  const phone = cleanPhone(data.phone);
+  const members = await sql<{ trashed_at: number | null }>`
+    select trashed_at from members where phone = ${phone} limit 1
+  `.catch(() => []);
+  if (!members[0] || members[0].trashed_at) {
+    throw new Error("الحساب غير نشط أو محذوف.");
+  }
+  const bans = await sql<{ phone: string }>`
+    select phone from bans where phone = ${phone} limit 1
+  `.catch(() => []);
+  if (bans[0]) {
+    throw new Error("الحساب محظور.");
+  }
+  const now = Date.now();
+  await sql`
+    update signed_devices set revoked_at = null, bound_at = ${now}
+    where phone = ${phone} and revoked_at is not null
+  `.catch(() => undefined);
+  await sql`
+    delete from admin_notices where phone = ${phone} and id like ${`lock-${phone}-%`}
   `.catch(() => undefined);
   return { ok: true as const };
 }

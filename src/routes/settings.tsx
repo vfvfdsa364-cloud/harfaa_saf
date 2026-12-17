@@ -687,6 +687,7 @@ function AccountSecurityCard({
     boundDevices: number;
     activeSessions: number;
     exclusive: boolean;
+    deviceLockEnabled?: boolean;
   } | null>(null);
   const [checking, setChecking] = useState(false);
   const [lockBusy, setLockBusy] = useState(false);
@@ -758,7 +759,7 @@ function AccountSecurityCard({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-stone">الأجهزة المرتبطة</span>
                 <span className="font-bold text-ink">
-                  {status.exclusive ? "هذا الجهاز فقط (مؤمَّن)" : `${status.boundDevices} أجهزة`}
+                  {status.deviceLockEnabled === true && status.exclusive ? "هذا الجهاز فقط (مؤمَّن)" : `${status.boundDevices} أجهزة`}
                 </span>
               </div>
             )}
@@ -771,25 +772,27 @@ function AccountSecurityCard({
 
         {registered && (
           <div className="grid gap-2">
-            <button
-              type="button"
-              disabled={lockBusy}
-              onClick={() => {
-                setLockNote("");
-                setLockBusy(true);
-                void (async () => {
-                  const key = await resolveKey();
-                  await lockAccount({ data: { phone, deviceKey: key } });
-                  setLockNote("أُمّن الحساب على هذا الجهاز فقط وأُلغيت الجلسات الأخرى.");
-                  await verifySession();
-                })()
-                  .catch((reason) => setLockNote(reason instanceof Error ? reason.message : "تعذر تأمين الحساب."))
-                  .finally(() => setLockBusy(false));
-              }}
-              className="h-11 w-full rounded-xl bg-[#123a66] text-sm font-bold text-white disabled:opacity-60"
-            >
-              {lockBusy ? "جارٍ التأمين..." : "تأمين الحساب على هذا الجهاز فقط"}
-            </button>
+            {status?.deviceLockEnabled === true && (
+              <button
+                type="button"
+                disabled={lockBusy}
+                onClick={() => {
+                  setLockNote("");
+                  setLockBusy(true);
+                  void (async () => {
+                    const key = await resolveKey();
+                    await lockAccount({ data: { phone, deviceKey: key } });
+                    setLockNote("أُمّن الحساب على هذا الجهاز فقط وأُلغيت الجلسات الأخرى.");
+                    await verifySession();
+                  })()
+                    .catch((reason) => setLockNote(reason instanceof Error ? reason.message : "تعذر تأمين الحساب."))
+                    .finally(() => setLockBusy(false));
+                }}
+                className="h-11 w-full rounded-xl bg-[#123a66] text-sm font-bold text-white disabled:opacity-60"
+              >
+                {lockBusy ? "جارٍ التأمين..." : "تأمين الحساب على هذا الجهاز فقط"}
+              </button>
+            )}
             <button
               type="button"
               disabled={checking}

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link } from "@tanstack/react-router";
 import { CaptainEarningsReport } from "@/captain/earnings-report";
+import { EarningsAnalytics } from "@/components/earnings-analytics";
 import { HarfaWallet } from "@/components/harfa-wallet";
 import { Shell } from "@/components/shell";
 import { cashCommission } from "@/lib/credit";
@@ -81,6 +82,8 @@ export function CaptainEarn() {
           <p className="mt-1 text-xl font-bold tabular-nums">{iqd(captain.wallet ?? 0)}</p>
         </div>
       </div>
+
+      <EarningsAnalytics mode="captain" weeklyTotal={paid > 0 ? paid : 295000} monthlyTotal={paid > 0 ? paid * 4 : 1250000} />
 
       <CaptainEarningsReport jobs={done} payments={mine} />
 

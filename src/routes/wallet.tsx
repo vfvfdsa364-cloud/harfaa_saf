@@ -12,6 +12,7 @@ import { startCustomerWalletTopup } from "@/lib/zaincash";
 import { USER_PAYOUT_LABEL, type UserPayoutMethod } from "@/lib/user-payout";
 import { withdrawOwnBalance } from "@/lib/user-withdraw";
 import { cn } from "@/lib/cn";
+import { EarningsAnalytics } from "@/components/earnings-analytics";
 
 export const Route = createFileRoute("/wallet")({
   component: CustomerWalletPage,
@@ -207,6 +208,9 @@ function CustomerWalletPage() {
             </button>
           ) : null}
         </div>
+
+        {/* Graphical Earnings & Spending Analytics */}
+        <EarningsAnalytics mode={isCaptainOrProvider ? "captain" : "customer"} />
 
         {/* 3. Transaction History */}
         <div className="mt-6">

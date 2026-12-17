@@ -2,7 +2,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChartColumn, Cloud, CreditCard, Database, Globe, Lock, Mail, MapPin, Radio, Scale, Server, Shield, ShieldCheck, UserCheck, UserRound, Wrench } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { approveCaptainFile, banUser, changeOwnerPin, decideDeleteRequest, dropCaptainFile, factoryBackup, factoryReset, factoryWipe, liftBan, listDeleteRequests, memberFile, openDossier, openDossiers, ownerBrief, ownerLogin, ownerLogout, ownerMail, postMail, pruneStorageNow, rejectCaptainFile, sendNotice, setAppPower, setBrandMark, trashMember } from "@/lib/control";
+import { approveCaptainFile, banUser, changeOwnerPin, decideDeleteRequest, dropCaptainFile, factoryBackup, factoryReset, factoryWipe, liftBan, listDeleteRequests, memberFile, openDossier, openDossiers, ownerBrief, ownerLogin, ownerLogout, ownerMail, postMail, pruneStorageNow, rejectCaptainFile, sendNotice, setAppPower, setBrandMark, setDeviceLockOption, trashMember, unlockAccountDevices } from "@/lib/control";
 import { listCardOrders, listReceipts, mintVouchers, revealCard } from "@/lib/wallet";
 import { VOUCHER_AMOUNTS } from "@/lib/credit";
 import { BAN_REASONS } from "@/lib/ban-reasons";
@@ -26,7 +26,7 @@ import { OwnerRadioDesk } from "@/components/owner-radio-desk";
 import { ownerLockAccount } from "@/lib/access";
 import { ownerIntrusions } from "@/lib/intrusion";
 
-function RaidList({ rows }) {
+function RaidList({ rows, deviceLockEnabled = true }) {
   const label = {
     path: "طلب ملف نظام أو مسار حسّاس",
     attack: "نمط هجوم في الرابط",
@@ -42,7 +42,11 @@ function RaidList({ rows }) {
   return (
     <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
       <h2 className="text-sm font-bold">محاولات الاختراق</h2>
-      <p className="mt-1 text-xs leading-5 text-stone">الدرع يصد المحاولة ويكتبها هنا لسبعة أيام. لا يظهر عنوان الجهاز كاملاً. إذا رأيت «جهاز غير معتمد» اضغط تأمين على ذلك الحساب.</p>
+      <p className="mt-1 text-xs leading-5 text-stone">
+        {deviceLockEnabled
+          ? "الدرع يصد المحاولة ويكتبها هنا لسبعة أيام. لا يظهر عنوان الجهاز كاملاً. إذا رأيت «جهاز غير معتمد» اضغط تأمين على ذلك الحساب."
+          : "الدرع يصد المحاولة ويكتبها هنا لسبعة أيام. لا يظهر عنوان الجهاز كاملاً. خيار تأمين الجهاز الواحد محذوف لحماية دخول المستخدمين."}
+      </p>
       {rows.length === 0 ? <Empty>لا محاولات مكتشفة.</Empty> : rows.map((row) => (
         <div key={row.id} className="border-b border-line py-2 text-sm last:border-0">
           <span className="font-bold">{label[row.kind] || "محاولة مرفوضة"}</span>
@@ -514,6 +518,36 @@ function OwnerPage() {
       },
     });
   }
+  function confirmDeviceLockOption(enabled: boolean) {
+    setAsk({
+      title: enabled ? "إعادة تفعيل خيار التأمين على هذا الجهاز" : "حذف خيار التأمين على هذا الجهاز",
+      body: enabled
+        ? "سيظهر خيار «تأمين الحساب على هذا الجهاز فقط» في إعدادات المستخدمين وزر «تأمين» في جداول اللوحة."
+        : "سيُحذف خيار «تأمين الحساب على هذا الجهاز فقط» من إعدادات المستخدمين ومن جداول اللوحة، لأن تفعيله يبدّل ويقطع دخول المستخدمين على أجهزتهم.",
+      run: () => {
+        setAsk(null);
+        void setDeviceLockOption({ data: { enabled } })
+          .then((res) => {
+            setBrief((current) => (current ? { ...current, deviceLockEnabled: res.deviceLockEnabled } : current));
+            act(enabled ? "أُعيد تفعيل خيار التأمين على هذا الجهاز" : "حُذف خيار التأمين على هذا الجهاز");
+            flash(enabled ? "تمت إعادة تفعيل خيار التأمين" : "تم حذف خيار التأمين على هذا الجهاز من التطبيق واللوحة");
+          })
+          .catch((reason) => flash(reason instanceof Error ? reason.message : "تعذر تحديث خيار التأمين", true));
+      },
+    });
+  }
+  function confirmUnlockDevices(phone) {
+    setAsk({
+      title: "فك تأمين أجهزة الحساب",
+      body: `يُفك قفل الأجهزة المقيّدة للحساب ${phone} حتى يتمكن صاحبه من الدخول بسلاسة دون تبديل أو تعليق.`,
+      run: () => {
+        setAsk(null);
+        void unlockAccountDevices({ data: { phone } })
+          .then(() => { act(`فُك تأمين أجهزة ${phone}`); flash("تم فك تأمين أجهزة الحساب"); })
+          .catch((reason) => flash(reason instanceof Error ? reason.message : "تعذر فك التأمين", true));
+      },
+    });
+  }
   function confirmTrash(phone) {
     setAsk({
       title: "حذف الحساب",
@@ -614,7 +648,7 @@ function OwnerPage() {
             </div>
           </section>
           <LiveStrip online={online} link={link} ping={ping} now={now} syncedAt={syncedAt} samples={samples} tape={tape} quiet={quiet} onToggle={() => { muted.current = !muted.current; setQuiet(muted.current); if (!muted.current) primeAudio(); }} />
-          <RaidList rows={raids} />
+          <RaidList rows={raids} deviceLockEnabled={brief.deviceLockEnabled !== false} />
           <RevisionQueue />
           <OwnerCaptainIdentityQueue />
           <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
@@ -672,6 +706,12 @@ function OwnerPage() {
             onReject={(phone) => void rejectFile(phone)}
             onDrop={(phone) => void dropFile(phone)}
           />
+          <DeviceLockControlCard
+            enabled={brief.deviceLockEnabled !== false}
+            onDelete={() => confirmDeviceLockOption(false)}
+            onRestore={() => confirmDeviceLockOption(true)}
+            compact
+          />
           <Table
           title="الحرفيون"
           rows={captains}
@@ -685,7 +725,7 @@ function OwnerPage() {
             { id: "city", label: "المحافظة", value: (row) => cityName(row.city) },
             { id: "age", label: "العمر", value: (row) => row.age ? String(row.age) : "—" },
             { id: "score", label: "التقييم", value: (row) => { const rank = (brief.ranks ?? []).find((item) => item.phone === row.phone); return rank ? `${rank.score} · ${rank.reviews}` : "—"; } },
-            { id: "bin", label: " ", value: () => "", node: (row) => <span className="flex gap-1"><button type="button" onClick={() => confirmLock(row.phone)} className="h-8 rounded-lg bg-[#123a66] px-2 text-[11px] font-bold text-white">تأمين</button><button type="button" onClick={() => confirmTrash(row.phone)} className="h-8 rounded-lg bg-sand/10 px-2 text-[11px] font-bold">سلة</button></span> },
+            { id: "bin", label: " ", value: () => "", node: (row) => <span className="flex gap-1">{brief.deviceLockEnabled !== false && <button type="button" onClick={() => confirmLock(row.phone)} className="h-8 rounded-lg bg-[#123a66] px-2 text-[11px] font-bold text-white">تأمين</button>}<button type="button" onClick={() => confirmTrash(row.phone)} className="h-8 rounded-lg bg-sand/10 px-2 text-[11px] font-bold">سلة</button></span> },
           ]}
         />
         </>
@@ -693,6 +733,12 @@ function OwnerPage() {
       {tab === "customers" && (
         <div className="grid gap-3">
         <DeleteQueue />
+        <DeviceLockControlCard
+          enabled={brief.deviceLockEnabled !== false}
+          onDelete={() => confirmDeviceLockOption(false)}
+          onRestore={() => confirmDeviceLockOption(true)}
+          compact
+        />
         <Table
           title="الزبائن"
           rows={customers}
@@ -705,7 +751,7 @@ function OwnerPage() {
             { id: "address", label: "العنوان", value: (row) => row.address || "—" },
             { id: "city", label: "المحافظة", value: (row) => cityName(row.city) },
             { id: "reach", label: "تواصل", value: () => "", node: (row) => <Reach phone={row.phone} /> },
-            { id: "bin", label: " ", value: () => "", node: (row) => <span className="flex gap-1"><button type="button" onClick={() => confirmLock(row.phone)} className="h-8 rounded-lg bg-[#123a66] px-2 text-[11px] font-bold text-white">تأمين</button><button type="button" onClick={() => confirmTrash(row.phone)} className="h-8 rounded-lg bg-sand/10 px-2 text-[11px] font-bold">سلة</button></span> },
+            { id: "bin", label: " ", value: () => "", node: (row) => <span className="flex gap-1">{brief.deviceLockEnabled !== false && <button type="button" onClick={() => confirmLock(row.phone)} className="h-8 rounded-lg bg-[#123a66] px-2 text-[11px] font-bold text-white">تأمين</button>}<button type="button" onClick={() => confirmTrash(row.phone)} className="h-8 rounded-lg bg-sand/10 px-2 text-[11px] font-bold">سلة</button></span> },
           ]}
         />
         </div>
@@ -892,6 +938,11 @@ function OwnerPage() {
               فتح درع حرفة
             </button>
           </div>
+          <DeviceLockControlCard
+            enabled={brief.deviceLockEnabled !== false}
+            onDelete={() => confirmDeviceLockOption(false)}
+            onRestore={() => confirmDeviceLockOption(true)}
+          />
           <LiveStrip online={online} link={link} ping={ping} now={now} syncedAt={syncedAt} samples={samples} tape={tape} quiet={quiet} onToggle={() => { muted.current = !muted.current; setQuiet(muted.current); if (!muted.current) primeAudio(); }} />
           <button type="button" onClick={() => setNight((value) => !value)} className="h-11 rounded-2xl bg-paper text-sm font-bold text-ink ring-1 ring-line">{night ? "الوضع الفاتح" : "الوضع الداكن"}</button>
           {[
@@ -1047,6 +1098,7 @@ function OwnerPage() {
           onBan={() => confirmBan(selected.phone)}
           onTrash={() => confirmTrash(selected.phone)}
           onNotice={() => confirmNotice(selected.phone)}
+          onUnlock={() => confirmUnlockDevices(selected.phone)}
         />
       )}
       <Confirm ask={ask} onClose={() => setAsk(null)} />
@@ -1306,7 +1358,51 @@ function Nav({ tab, badges, tone, onPick }) {
   );
 }
 
-function CaptainSheet({ person, brief, jobs, receipts, onClose, onBan, onTrash, onNotice }) {
+function DeviceLockControlCard({ enabled, onDelete, onRestore, compact = false }) {
+  if (compact && !enabled) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#e8f7ee] px-4 py-2.5 text-[#146c36] ring-1 ring-[#146c36]/30">
+        <p className="text-xs font-bold">خيار «التأمين على هذا الجهاز» محذوف — دخول المستخدمين محمي من التبديل</p>
+        <button type="button" onClick={onRestore} className="h-8 rounded-xl bg-white px-3 text-[11px] font-bold text-[#146c36] ring-1 ring-[#146c36]/30">
+          إعادة تفعيله
+        </button>
+      </div>
+    );
+  }
+  return (
+    <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold">خيار «التأمين على هذا الجهاز فقط»</p>
+          <p className="mt-1 text-xs leading-5 text-stone">
+            {enabled
+              ? "مفعّل حالياً في إعدادات المستخدمين ولوحة المالك. هذا الخيار يقيّد الحساب بجهاز واحد ويلغي الجلسات الأخرى مما يبدّل دخول المستخدمين على أجهزتهم."
+              : "تم حذف خيار «تأمين الحساب على هذا الجهاز فقط» من إعدادات المستخدمين ومن جداول لوحة المالك، ولن تتبدل جلسات دخول المستخدمين على أجهزتهم."}
+          </p>
+        </div>
+        {enabled ? (
+          <button
+            type="button"
+            onClick={onDelete}
+            className="h-10 shrink-0 rounded-xl bg-[#9f1d1d] px-4 text-xs font-bold text-white"
+          >
+            حذف خيار التأمين على هذا الجهاز
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onRestore}
+            className="h-10 shrink-0 rounded-xl bg-[#146c36] px-4 text-xs font-bold text-white"
+          >
+            إعادة تفعيل الخيار
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function CaptainSheet({ person, brief, jobs, receipts, onClose, onBan, onTrash, onNotice, onUnlock }) {
   const rank = (brief.ranks ?? []).find((row) => row.phone === person.phone);
   const banned = (brief.bans ?? []).some((row) => row.phone.replace(/\s/g, "") === person.phone.replace(/\s/g, ""));
   const shown = jobs.filter((job) => job.status === "done");
@@ -1349,6 +1445,7 @@ function CaptainSheet({ person, brief, jobs, receipts, onClose, onBan, onTrash, 
         <h3 className="mt-4 text-sm font-bold">الوصولات</h3>
         {receipts.length === 0 ? <Empty>لا وصولات لهذا الرقم.</Empty> : receipts.map((row) => <p key={row.key} className="border-b border-line py-2 text-sm" dir="ltr">{row.reference} · {row.status}</p>)}
         <div className="mt-4 grid gap-2">
+          <button type="button" onClick={onUnlock} className="h-11 w-full rounded-2xl bg-[#146c36] text-sm font-bold text-white">فك تأمين أجهزة هذا الحساب (استعادة الدخول)</button>
           <button type="button" onClick={onNotice} className="h-11 w-full rounded-2xl bg-[#123a66] text-sm font-bold text-white">أنت مخالف — إدارة فريق حرفة</button>
           <button type="button" onClick={onTrash} className="h-11 w-full rounded-2xl bg-sand/10 text-sm font-bold text-ink">نقل إلى السلة</button>
           <button type="button" onClick={onBan} className="h-11 w-full rounded-2xl bg-copper text-sm font-bold text-on-copper">حظر هذا الحساب</button>
