@@ -104,6 +104,7 @@ const NAV = [
 ];
 
 function OwnerPage() {
+  const brand = useBrand();
   const [pin, setPin] = useState("");
   const [note, setNote] = useState("");
   const [toast, setToast] = useState("");
