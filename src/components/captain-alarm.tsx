@@ -14,6 +14,7 @@ import { pullLiveJobs } from "@/lib/live-jobs";
 import { captainWatch, settlePrice } from "@/lib/match-api";
 import type { CaptainMatchView, MatchOfferCard } from "@/lib/match-types";
 import { buildNewOrderFx, emitOrderFx } from "@/lib/order-fx";
+import { distanceFareTrade } from "@/lib/order-status";
 import { useApp } from "@/lib/store";
 import { TimedTradeBadge } from "@/lib/timed-trade";
 import { showJobNotice } from "@/lib/wake-push";
@@ -280,10 +281,12 @@ export function CaptainAlarm({ active }: { active: boolean }) {
               <div className="grid gap-3">
                 <div className="flex items-start justify-between gap-2 border-b border-line pb-2.5">
                   <div className="min-w-0">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#146c36]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#146c36]">
-                      ✓ تمت الموافقة · التفاوض والضروريات
-                    </span>
-                    <Dialog.Title className="mt-1 truncate text-lg font-bold text-ink">
+                    {!distanceFareTrade(popupJob.tradeId) && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#146c36]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#146c36]">
+                        ✓ تمت الموافقة · التفاوض والضروريات
+                      </span>
+                    )}
+                    <Dialog.Title className="mt-0.5 truncate text-lg font-bold text-ink">
                       {popupJob.customerName || "الزبون"}
                     </Dialog.Title>
                     <Dialog.Description className="truncate text-xs text-stone">

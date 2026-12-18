@@ -111,100 +111,100 @@ const PASSENGER_TARIFFS: Record<string, PassengerTariff> = {
   "car-taxi": {
     tradeId: "car-taxi",
     name: "سائق تكسي",
-    flagFall: 2000,
-    perKm: 550,
-    perMin: 110,
-    minFare: 3500,
-    roundStep: 500,
-    airportBonus: 4000,
+    flagFall: 1000,
+    perKm: 310,
+    perMin: 30,
+    minFare: 1750,
+    roundStep: 250,
+    airportBonus: 2000,
     intercityDiscount: 0.88,
   },
   "car-kia": {
     tradeId: "car-kia",
     name: "سائق كيا",
-    flagFall: 3000,
-    perKm: 700,
-    perMin: 130,
-    minFare: 5000,
-    roundStep: 500,
-    airportBonus: 5000,
+    flagFall: 1500,
+    perKm: 350,
+    perMin: 65,
+    minFare: 2500,
+    roundStep: 250,
+    airportBonus: 2500,
     intercityDiscount: 0.86,
   },
   "car-airport": {
     tradeId: "car-airport",
     name: "سائق توصيل مطار",
-    flagFall: 8000,
-    perKm: 850,
-    perMin: 150,
-    minFare: 15000,
-    roundStep: 1000,
-    airportBonus: 5000,
+    flagFall: 4000,
+    perKm: 425,
+    perMin: 75,
+    minFare: 7500,
+    roundStep: 500,
+    airportBonus: 2500,
     intercityDiscount: 0.9,
   },
   "car-private": {
     tradeId: "car-private",
     name: "سائق سيارة خاصة",
-    flagFall: 4500,
-    perKm: 800,
-    perMin: 165,
-    minFare: 8000,
-    roundStep: 500,
-    airportBonus: 5000,
+    flagFall: 2250,
+    perKm: 400,
+    perMin: 82,
+    minFare: 4000,
+    roundStep: 250,
+    airportBonus: 2500,
     intercityDiscount: 0.88,
   },
   "car-wedding": {
     tradeId: "car-wedding",
     name: "سائق مناسبات",
-    flagFall: 25000,
-    perKm: 1200,
-    perMin: 250,
-    minFare: 40000,
-    roundStep: 1000,
+    flagFall: 12500,
+    perKm: 600,
+    perMin: 125,
+    minFare: 20000,
+    roundStep: 500,
     airportBonus: 0,
     intercityDiscount: 0.92,
   },
   "bus-coaster": {
     tradeId: "bus-coaster",
     name: "سائق كوستر",
-    flagFall: 15000,
-    perKm: 1350,
-    perMin: 220,
-    minFare: 25000,
-    roundStep: 1000,
-    airportBonus: 8000,
+    flagFall: 7500,
+    perKm: 675,
+    perMin: 110,
+    minFare: 12500,
+    roundStep: 500,
+    airportBonus: 4000,
     intercityDiscount: 0.84,
   },
   "bus-coach": {
     tradeId: "bus-coach",
     name: "سائق حافلة",
-    flagFall: 45000,
-    perKm: 2100,
-    perMin: 320,
-    minFare: 75000,
-    roundStep: 5000,
-    airportBonus: 15000,
+    flagFall: 22500,
+    perKm: 1050,
+    perMin: 160,
+    minFare: 37500,
+    roundStep: 2500,
+    airportBonus: 7500,
     intercityDiscount: 0.78,
   },
   "bus-school": {
     tradeId: "bus-school",
     name: "سائق نقل مدارس",
-    flagFall: 6000,
-    perKm: 850,
-    perMin: 140,
-    minFare: 10000,
-    roundStep: 500,
+    flagFall: 3000,
+    perKm: 425,
+    perMin: 70,
+    minFare: 5000,
+    roundStep: 250,
     airportBonus: 0,
     intercityDiscount: 0.9,
   },
   "kia-cargo": {
     tradeId: "kia-cargo",
     name: "كيا حمل",
-    flagFall: 5000,
-    perKm: 950,
-    perMin: 140,
-    minFare: 8000,
-    roundStep: 500,
-    airportBonus: 5000,
+    flagFall: 2500,
+    perKm: 475,
+    perMin: 70,
+    minFare: 4000,
+    roundStep: 250,
+    airportBonus: 2500,
     intercityDiscount: 0.85,
   },
 };
@@ -603,11 +603,15 @@ export function calculatePassengerFare(input: {
   const rawMinutes = (roadKm / effectiveSpeedKmh) * 60 + road.bridgeDelayMin + road.checkpointDelayMin;
   const etaMinutes = Math.max(4, Math.round(rawMinutes));
 
+  // زمن قياسي أساسي حتى لا تتضاعف أجرة الوقت مع معاملات الذروة والطقس
+  const baseSpeedKmh = road.isIntercity ? 64 : road.surface === "rough" ? 26 : 36;
+  const baseMinutes = Math.max(4, Math.round((roadKm / baseSpeedKmh) * 60 + road.bridgeDelayMin + road.checkpointDelayMin));
+
   // تسعير المسافة المتدرج: أول 25 كم بالتسعيرة القياسية وما بعدها بتخفيض المسافات الطويلة
   const nearKm = Math.min(25, roadKm);
   const farKm = Math.max(0, roadKm - 25);
   const distanceCost = Math.round(nearKm * tariff.perKm + farKm * tariff.perKm * tariff.intercityDiscount);
-  const timeCost = Math.round(etaMinutes * tariff.perMin);
+  const timeCost = Math.round(baseMinutes * tariff.perMin);
   const airportFee =
     input.tradeId === "car-airport" || isNearAirport(input.from) || isNearAirport(input.to)
       ? tariff.airportBonus
@@ -615,9 +619,13 @@ export function calculatePassengerFare(input: {
 
   const coreBase = tariff.flagFall + distanceCost + timeCost + airportFee;
 
-  // تطبيق معاملات الخوارزمية (مع سقف واقعي عادل لحماية الزبون والسائق معاً)
-  const combinedCap = 1.85;
-  const rawCombined = traffic.multiplier * wImpact.multiplier * road.multiplier;
+  // تطبيق معاملات الخوارزمية دون تضخيم مزدوج مع سقف عادل يناسب دخل الزبون العراقي
+  const combinedCap = 1.41;
+  const rawCombined =
+    1 +
+    (traffic.multiplier - 1) * 0.65 +
+    (wImpact.multiplier - 1) * 0.75 +
+    (road.multiplier - 1) * 0.75;
   const cappedFactor = Math.min(combinedCap, rawCombined);
   const totalRaw = coreBase * cappedFactor;
 

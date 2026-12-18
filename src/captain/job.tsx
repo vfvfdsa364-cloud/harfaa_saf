@@ -67,6 +67,7 @@ export function CaptainActivePanel({ job, embedded = false, onDoneNavigate }: { 
   const breakDeal = useApp((s) => s.breakDeal);
   const setMeet = useApp((s) => s.setMeet);
   const [sealed, setSealed] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const heard = useState("");
   const cueHeard = heard[0];
   const setCueHeard = heard[1];
@@ -156,7 +157,7 @@ export function CaptainActivePanel({ job, embedded = false, onDoneNavigate }: { 
               </button>
             </div>
           )}
-          {stage !== "ask" && telHref(job.phone) && (
+          {stage !== "ask" && !passenger && telHref(job.phone) && (
             <a href={telHref(job.phone)} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-paper font-bold text-[#146c36] ring-1 ring-[#146c36]">
               <Phone className="size-5" />
               اتصال بالزبون
@@ -173,6 +174,8 @@ export function CaptainActivePanel({ job, embedded = false, onDoneNavigate }: { 
               note={job.note}
               quote={quote}
               tradeId={job.tradeId}
+              passenger={passenger}
+              embedded={embedded}
               receiverName={job.receiverName}
               receiverPhone={job.receiverPhone}
               captainName={captain?.name || "كابتن حرفة"}
@@ -185,7 +188,7 @@ export function CaptainActivePanel({ job, embedded = false, onDoneNavigate }: { 
           )}
           {stage === "go" && !shop && (
             <div className="grid gap-2">
-              <p className="text-center text-sm font-bold text-[#146c36]">{passenger ? "إلى موقع الزبون، ثم لقد وصلت. العداد لا يبدأ إلا بعد ركب الزبون" : "إلى موقع الزبون، ثم لقد وصلت."}</p>
+              {!passenger && <p className="text-center text-sm font-bold text-[#146c36]">إلى موقع الزبون، ثم لقد وصلت.</p>}
               <a href={(() => { const spot = (job.pinned ? validPoint(job.lat, job.lng) : null) ?? validPoint(job.deviceLat, job.deviceLng) ?? validPoint(job.lat, job.lng); return spot ? wazeNav(spot) : "#"; })()} target="_blank" rel="noreferrer" className="flex h-12 items-center justify-center rounded-xl bg-[#146c36] font-bold text-white">
                 إلى موقع الزبون عبر ويز
               </a>
@@ -210,7 +213,6 @@ export function CaptainActivePanel({ job, embedded = false, onDoneNavigate }: { 
           )}
           {stage === "arrived" && !shop && passenger && (
             <div className="grid gap-2">
-              <p className="text-center text-sm font-bold text-[#146c36]">اضغط ركب الزبون ليبدأ العداد وويز عند الطرفين</p>
               <button
                 type="button"
                 onClick={() => {
@@ -250,12 +252,41 @@ export function CaptainActivePanel({ job, embedded = false, onDoneNavigate }: { 
               وصل الزبون وابدأ العداد
             </button>
           )}
-          {stage !== "ask" && (
+          {stage !== "ask" && passenger && (
+            <div className="grid grid-cols-2 gap-2">
+              {telHref(job.phone) ? (
+                <a href={telHref(job.phone)} className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-white text-sm font-bold text-[#146c36] ring-1 ring-[#146c36]">
+                  <Phone className="size-4" />
+                  اتصال بالزبون
+                </a>
+              ) : (
+                <button type="button" disabled className="h-10 rounded-xl text-sm font-bold text-stone ring-1 ring-line">
+                  اتصال بالزبون
+                </button>
+              )}
+              <button type="button" onClick={() => breakDeal(job.id)} className="h-10 rounded-xl bg-white text-sm font-bold text-[#9f1d1d] ring-1 ring-[#9f1d1d]">
+                إلغاء الاتفاق
+              </button>
+            </div>
+          )}
+          {stage !== "ask" && !passenger && (
             <button type="button" onClick={() => breakDeal(job.id)} className="mt-1 h-11 w-full text-sm font-bold text-[#9f1d1d]">
               إلغاء الاتفاق
             </button>
           )}
-          {job.requestId && <DealChat jobId={job.requestId} role="captain" compact={embedded} />}
+          {job.requestId && !passenger && <DealChat jobId={job.requestId} role="captain" compact={embedded} />}
+          {job.requestId && passenger && stage !== "ask" && (
+            <div className="grid gap-2">
+              <button
+                type="button"
+                onClick={() => setChatOpen((v) => !v)}
+                className="h-9 w-full rounded-xl bg-sand text-xs font-bold text-stone ring-1 ring-line"
+              >
+                {chatOpen ? "إخفاء المحادثة" : "رسالة سريعة للزبون"}
+              </button>
+              {chatOpen && <DealChat jobId={job.requestId} role="captain" compact={embedded} />}
+            </div>
+          )}
         </section>
       )}
 
@@ -281,7 +312,6 @@ export function CaptainActivePanel({ job, embedded = false, onDoneNavigate }: { 
             <MapPinned className="size-5" />
             الوجهة
           </a>
-          {job.requestId && <DealChat jobId={job.requestId} role="captain" compose compact={embedded} />}
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => breakDeal(job.id)} className="grid h-16 place-items-center rounded-2xl bg-[#9f1d1d] text-white">
               <Ban className="size-5" />
@@ -397,7 +427,7 @@ export function CaptainActivePanel({ job, embedded = false, onDoneNavigate }: { 
           ) : null}
         </div>
       )}
-      {job.requestId && job.status !== "new" && job.status !== "declined" ? (
+      {job.requestId && job.status !== "new" && job.status !== "declined" && (!passenger || job.status === "done" || job.status === "cancelled") ? (
         <DisputeGuardPanel
           orderId={job.requestId}
           role="captain"
@@ -418,6 +448,8 @@ function Agreement({
   note,
   quote,
   tradeId,
+  passenger = false,
+  embedded = false,
   receiverName,
   receiverPhone,
   captainName,
@@ -433,6 +465,8 @@ function Agreement({
   note: string;
   quote: number;
   tradeId: string;
+  passenger?: boolean;
+  embedded?: boolean;
   receiverName?: string;
   receiverPhone?: string;
   captainName: string;
@@ -446,6 +480,65 @@ function Agreement({
   const lines = note.split("\n").map((line) => line.trim()).filter(Boolean);
   const call = telHref(receiverPhone || phone);
   const waze = place ? wazeNav(place) : "";
+
+  if (passenger) {
+    return (
+      <div className="box-border grid min-w-0 max-w-full gap-2.5 overflow-x-hidden">
+        {!embedded && (
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <p className="min-w-0 truncate font-bold">{name}</p>
+            <p className="shrink-0 whitespace-nowrap text-sm font-bold" dir="ltr">{phone}</p>
+          </div>
+        )}
+        <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl bg-sand/70 px-3 py-2">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-stone">{km == null ? trade : `${trade} · المسافة ${distanceLabel(km)}`}</p>
+          </div>
+          <p className="due-flash shrink-0 whitespace-nowrap rounded-xl px-2.5 py-1 text-base font-bold tabular-nums">{iqd(quote)}</p>
+        </div>
+        {!embedded && lines.length > 0 && (
+          <ul className="grid min-w-0 gap-1 text-sm leading-5">
+            {lines.map((line) => (
+              <li key={line} className="break-words">• {line}</li>
+            ))}
+          </ul>
+        )}
+        {receiverName || receiverPhone ? (
+          <p className="text-sm font-bold">المستلم: {receiverName || "صاحب الموقع"}{receiverPhone ? ` · ${receiverPhone}` : ""}</p>
+        ) : null}
+        {waze ? (
+          <a
+            href={waze}
+            target="_blank"
+            rel="noreferrer"
+            onClick={() => onGo()}
+            className="flex h-12 w-full items-center justify-center rounded-xl bg-[#146c36] text-sm font-bold text-white"
+          >
+            التوجه إلى الزبون (ويز)
+          </a>
+        ) : (
+          <button type="button" disabled className="h-12 w-full rounded-xl bg-[#146c36] text-sm font-bold text-white opacity-40">
+            التوجه إلى الزبون (ويز)
+          </button>
+        )}
+        <div className="grid min-w-0 grid-cols-2 gap-2">
+          {call ? (
+            <a href={call} className="flex h-10 min-w-0 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#146c36] ring-1 ring-[#146c36]">
+              {receiverPhone ? "اتصال بالمستلم" : "اتصال بالزبون"}
+            </a>
+          ) : (
+            <button type="button" disabled className="h-10 min-w-0 rounded-xl text-sm font-bold text-stone ring-1 ring-line">
+              اتصال بالزبون
+            </button>
+          )}
+          <button type="button" onClick={onCancel} className="h-10 min-w-0 rounded-xl bg-white text-sm font-bold text-[#9f1d1d] ring-1 ring-[#9f1d1d]">
+            إلغاء الاتفاق
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="box-border grid min-w-0 max-w-full gap-3 overflow-x-hidden">
       <p className="w-fit rounded-full bg-[#146c36] px-3 py-1 text-xs font-bold text-white">تم الاتفاق على تنفيذ الخدمة</p>
