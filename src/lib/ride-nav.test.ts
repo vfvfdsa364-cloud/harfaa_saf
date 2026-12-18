@@ -24,7 +24,8 @@ test("destination button uses the saved dropoff, not the pickup or the city cent
   assert.notEqual(drop.lat, PICKUP.lat);
   assert.match(wazeNav(drop), /33\.3045,44\.4267/);
   assert.match(mapsNav(drop), /33\.3045,44\.4267/);
-  assert.match(wazeIntent(drop, mapsNav(drop)), /33\.3045,44\.4267/);
+  assert.match(wazeIntent(drop, mapsNav(drop)), /intent:\/\/waze\.com\/ul\?ll=33\.3045,44\.4267/);
+  assert.match(wazeIntent(drop, mapsNav(drop)), /scheme=https;package=com\.waze/);
   assert.match(decodeURIComponent(wazeIntent(drop, mapsNav(drop))), /google\.com\/maps/);
 });
 

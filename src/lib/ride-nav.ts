@@ -47,20 +47,41 @@ export function ridePickup(job: {
 }
 
 export function wazeIntent(to: Point, fallback: string) {
-  return `intent://ul?ll=${to.lat},${to.lng}&navigate=yes#Intent;scheme=waze;package=com.waze;S.browser_fallback_url=${encodeURIComponent(fallback)};end`;
+  const query = `ll=${to.lat},${to.lng}&navigate=yes`;
+  return `intent://waze.com/ul?${query}#Intent;scheme=https;package=com.waze;S.browser_fallback_url=${encodeURIComponent(fallback)};end`;
 }
 
-/** يفتح ويز على الوجهة، وخرائط جوجل إذا لم يوجد ويز. لا يغيّر حالة الطلب. */
+function topWindow() {
+  return window.top ?? window;
+}
+
+/** نقرة المستخدم على رابط حقيقي. المتصفح يمنع intent إذا تغيّر location من سكربت. */
+function clickHref(href: string) {
+  const link = document.createElement("a");
+  link.href = href;
+  link.rel = "noopener noreferrer";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+/** يفتح ويز على الوجهة. إذا بقي التطبيق ظاهراً ينتقل إلى خرائط جوجل. لا يغيّر حالة الطلب. */
 export function openRideNav(to: Point) {
   const maps = mapsNav(to);
   const waze = wazeNav(to);
   const android = typeof navigator !== "undefined" && /android/i.test(navigator.userAgent || "");
-  if (android) {
-    window.location.href = wazeIntent(to, maps);
+  if (!android) {
+    topWindow().location.assign(waze);
     return;
   }
-  const opened = window.open(waze, "_blank", "noopener,noreferrer");
-  if (!opened) window.location.assign(waze);
+  clickHref(wazeIntent(to, maps));
+  window.setTimeout(() => {
+    if (document.visibilityState === "visible") topWindow().location.assign(maps);
+  }, 700);
+}
+
+export function openMaps(to: Point) {
+  topWindow().location.assign(mapsNav(to));
 }
 
 export { mapsNav, wazeNav };

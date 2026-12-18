@@ -7,7 +7,7 @@ import { speakLine } from "@/lib/chime";
 import { telHref } from "@/lib/phone";
 import { billUnit, iqd, meterDue, timedBill } from "@/lib/format";
 import { distanceLabel, kmBetween, validPoint, wazeNav } from "@/lib/geo";
-import { destinationLabel, mapsNav, openRideNav, rideDropoff, ridePickup } from "@/lib/ride-nav";
+import { destinationLabel, mapsNav, openMaps, openRideNav, rideDropoff, ridePickup } from "@/lib/ride-nav";
 import { dealLabel, dealStatusOf } from "@/lib/deal";
 import { distanceFareTrade } from "@/lib/order-status";
 import { HomeReturn, WorkBoard } from "@/components/work-board";
@@ -311,15 +311,15 @@ export function CaptainActivePanel({ job, embedded = false, onDoneNavigate }: { 
             <p className="mt-2 text-xs text-white/80">الكروة ثابتة حسب المسافة والخوارزمية — لا تتغير مع الوقت.</p>
           </div>
           {dropoff ? (
-            <button type="button" onClick={() => openRideNav(dropoff)} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#146c36] font-bold text-white">
+            <a href={wazeNav(dropoff)} rel="noopener noreferrer" onClick={(event) => { event.preventDefault(); openRideNav(dropoff); }} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#146c36] font-bold text-white">
               <MapPinned className="size-5" />
               الوجهة{dropLabel ? ` · ${dropLabel}` : ""}
-            </button>
+            </a>
           ) : (
             <p className="rounded-xl bg-white px-3 py-3 text-center text-sm font-bold text-[#9f1d1d]">لا توجد إحداثيات صالحة للوجهة. لن يُفتح مسار عشوائي.</p>
           )}
           {dropoff && (
-            <a href={mapsNav(dropoff)} target="_blank" rel="noreferrer" className="flex h-10 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#146c36] ring-1 ring-[#146c36]">
+            <a href={mapsNav(dropoff)} rel="noopener noreferrer" onClick={(event) => { event.preventDefault(); openMaps(dropoff); }} className="flex h-10 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#146c36] ring-1 ring-[#146c36]">
               خرائط جوجل{dropLabel ? ` · ${dropLabel}` : ""}
             </a>
           )}
