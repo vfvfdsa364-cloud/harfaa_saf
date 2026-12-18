@@ -1,8 +1,9 @@
-// @ts-nocheck
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChartColumn, Cloud, CreditCard, Database, Globe, Lock, Mail, MapPin, Radio, Scale, Server, Shield, ShieldCheck, UserCheck, UserRound, Wrench } from "lucide-react";
+// @ts-nocheck
+import { Bot, ChartColumn, Cloud, CreditCard, Database, Globe, Lock, Mail, MapPin, Radio, Scale, Server, Shield, ShieldCheck, UserCheck, UserRound, Wrench } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { approveCaptainFile, banUser, changeOwnerPin, decideDeleteRequest, dropCaptainFile, factoryBackup, factoryReset, factoryWipe, liftBan, listDeleteRequests, memberFile, openDossier, openDossiers, ownerBrief, ownerLogin, ownerLogout, ownerMail, postMail, pruneStorageNow, rejectCaptainFile, sendNotice, setAppPower, setBrandMark, trashMember, unlockAccountDevices } from "@/lib/control";
+import { getSavioConfig, updateSavioConfig } from "@/lib/savio";
 import { listCardOrders, listReceipts, mintVouchers, revealCard } from "@/lib/wallet";
 import { VOUCHER_AMOUNTS } from "@/lib/credit";
 import { BAN_REASONS } from "@/lib/ban-reasons";
@@ -92,6 +93,7 @@ const NAV = [
   ["customers", "الزبائن", UserRound],
   ["residents", "توثيق الأجانب", UserCheck],
   ["disputes", "النزاعات", Scale],
+  ["savio", "الدعم وسافيو", Bot],
   ["mail", "الرسائل", Mail],
   ["pay", "الدفع", CreditCard],
   ["radio", "الإذاعة", Radio],
@@ -718,6 +720,7 @@ function OwnerPage() {
         </div>
       )}
       {tab === "residents" && <OwnerResidentVerifications onChanged={() => void load(true)} />}
+      {tab === "savio" && <OwnerSavioControl />}
       {tab === "radio" && <OwnerRadioDesk />}
       {tab === "pay" && (
         <div className="grid gap-3">
@@ -1616,3 +1619,106 @@ function Picker({ label, src, busy, onPick }) {
     </label>
   );
 }
+
+function OwnerSavioControl() {
+  const [enabled, setEnabled] = useState(true);
+  const [disclaimer, setDisclaimer] = useState("");
+  const [knowledgeBase, setKnowledgeBase] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  useEffect(() => {
+    void getSavioConfig({})
+      .then((res) => {
+        setEnabled(res.enabled);
+        setDisclaimer(res.disclaimer);
+        setKnowledgeBase(res.knowledgeBase);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  async function handleSave() {
+    setSaving(true);
+    setMsg("");
+    try {
+      await updateSavioConfig({ data: { enabled, disclaimer, knowledgeBase } });
+      setMsg("تم حفظ إعدادات سافيو والدعم العام بنجاح.");
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "تعذر الحفظ.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
+        <p className="text-xs text-stone">جارٍ تحميل إعدادات سافيو...</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line space-y-4">
+      <div className="flex items-center gap-3 border-b border-line/50 pb-3">
+        <span className="grid size-11 place-items-center rounded-2xl bg-[#123a66] text-[#f0c014] ring-2 ring-[#f0c014]">
+          <Bot className="size-6" />
+        </span>
+        <div>
+          <h2 className="text-base font-bold">إدارة الدعم العام وسافيو (SAVIO CONTROL)</h2>
+          <p className="text-xs text-stone">التحكم بحالة المساعد الذكي، نص إخلاء المسؤولية، وقاعدة المعرفة العامة</p>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between rounded-2xl bg-sand/50 p-3 ring-1 ring-line/50">
+        <div>
+          <p className="text-sm font-bold">تفعيل مساعد سافيو (SAVIO)</p>
+          <p className="text-xs text-stone">عند الإيقاف، يتوقف المساعد عن الرد في مركز الدعم العام مؤقتاً.</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          onClick={() => setEnabled(!enabled)}
+          className={cn("h-8 w-14 rounded-full p-1 transition-all", enabled ? "bg-[#146c36]" : "bg-[#c62828]")}
+        >
+          <span className={cn("block size-6 rounded-full bg-paper shadow transition-all", enabled ? "ms-auto" : "me-auto")} />
+        </button>
+      </div>
+
+      <div className="space-y-1.5">
+        <label className="text-xs font-bold text-ink">نص إخلاء المسؤولية الرسمي (يظهر للزبائن والكباتن)</label>
+        <textarea
+          value={disclaimer}
+          onChange={(e) => setDisclaimer(e.target.value)}
+          rows={6}
+          className="w-full rounded-2xl bg-white p-3 text-xs leading-6 text-ink outline-none ring-1 ring-line focus:ring-2 focus:ring-[#123a66]"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <label className="text-xs font-bold text-ink">قاعدة المعرفة العامة لسافيو (HARFAA_PUBLIC_KNOWLEDGE)</label>
+        <textarea
+          value={knowledgeBase}
+          onChange={(e) => setKnowledgeBase(e.target.value)}
+          rows={8}
+          className="w-full font-mono rounded-2xl bg-white p-3 text-xs leading-5 text-ink outline-none ring-1 ring-line focus:ring-2 focus:ring-[#123a66]"
+        />
+      </div>
+
+      {msg && <p className="text-xs font-bold text-[#146c36]">{msg}</p>}
+
+      <button
+        type="button"
+        disabled={saving}
+        onClick={() => void handleSave()}
+        className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#123a66] text-sm font-bold text-white shadow-md disabled:opacity-50"
+      >
+        <span>{saving ? "جارٍ الحفظ..." : "حفظ التحديثات"}</span>
+      </button>
+    </section>
+  );
+}
+

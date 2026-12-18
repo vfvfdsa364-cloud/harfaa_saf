@@ -31,6 +31,7 @@ import { cn } from "@/lib/cn";
 import { readMyIdentity } from "@/lib/identity-desk";
 const _readMyHarfaaCode = readMyIdentity;
 import { HarfaaRadioStudio } from "@/components/harfaa-radio-studio";
+import { GeneralSupportModal } from "@/components/general-support-modal";
 
 export const Route = createFileRoute("/settings")({
   component: SettingsPage,
@@ -89,6 +90,7 @@ function SettingsPage() {
   const [deleteScope, setDeleteScope] = useState("account");
   const [captainForm, setCaptainForm] = useState(false);
   const [publicCode, setPublicCode] = useState("");
+  const [supportOpen, setSupportOpen] = useState(false);
   const t = useT();
   const captainMode = role === "captain";
   const langs: { id: Lang; label: string }[] = [
@@ -667,7 +669,16 @@ function SettingsPage() {
         <div className="flex items-center justify-center gap-4 rounded-2xl bg-paper px-3 py-3 text-sm">
           <Link to="/terms" className="font-bold text-copper underline">حدود المسؤولية</Link>
           <Link to="/refund" className="font-bold text-copper underline">رد الأموال</Link>
+          <button
+            type="button"
+            onClick={() => setSupportOpen(true)}
+            className="flex items-center gap-1.5 font-bold text-ink hover:text-[#123a66]"
+          >
+            <span className="grid size-6 place-items-center rounded-full bg-[#f0c014] text-[#123a66] font-extrabold text-xs shadow-xs ring-1 ring-[#123a66]/20">؟</span>
+            <span className="text-xs">الدعم العام</span>
+          </button>
         </div>
+        <GeneralSupportModal open={supportOpen} onOpenChange={setSupportOpen} />
       </div>
     </Shell>
   );
