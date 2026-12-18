@@ -5,16 +5,10 @@ import { consumeRate, type RateBucket } from "@/lib/security";
 const savioHits = new Map<string, RateBucket>();
 
 const SENSITIVE_TERMS = [
-  "رقم هاتف",
-  "هاتف",
-  "رصيد",
-  "محفظة",
   "كلمة المرور",
   "الباسورد",
-  "الرمز",
+  "الرمز السري",
   "otp",
-  "سجل",
-  "طلبات",
   "قاعدة بيانات",
   "database",
   "sql",
@@ -28,14 +22,7 @@ const SENSITIVE_TERMS = [
   "api key",
   "secret",
   "token",
-  "حظر",
-  "نزاع",
-  "رد الأموال",
-  "استرداد",
-  "شكوى خاصة",
-  "بيانات شخصية",
-  "اسمي",
-  "رقمي",
+  "رصيد حساب شخص آخر",
 ];
 
 const REFUSAL_REPLY =
@@ -91,8 +78,8 @@ export const getSavioConfig = createServerFn({ method: "POST" })
 export const updateSavioConfig = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
     const row = (input ?? {}) as { enabled?: boolean; disclaimer?: string; knowledgeBase?: string };
-    const disclaimer = String(row.disclaimer ?? "").replace(/[<>]/g, "").trim().slice(0, 4000);
-    const knowledgeBase = String(row.knowledgeBase ?? "").replace(/[<>]/g, "").trim().slice(0, 10000);
+    const disclaimer = String(row.disclaimer ?? "").replace(/[<>]/g, "").trim().slice(0, 5000);
+    const knowledgeBase = String(row.knowledgeBase ?? "").replace(/[<>]/g, "").trim().slice(0, 15000);
     return {
       enabled: row.enabled !== false,
       disclaimer: disclaimer || DEFAULT_DISCLAIMER,
@@ -126,7 +113,7 @@ export const askSavio = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const now = Date.now();
     const rateKey = data.phone || "anon";
-    const limit = consumeRate(savioHits, rateKey, 15, 5 * 60 * 1000, now);
+    const limit = consumeRate(savioHits, rateKey, 20, 5 * 60 * 1000, now);
     if (!limit.ok) {
       throw new Error("أرسلت أسئلة عديدة متتالية. انتظر قليلاً ثم أعد المحاولة.");
     }
@@ -151,35 +138,69 @@ export const askSavio = createServerFn({ method: "POST" })
       hitsSensitive ||
       qLower.includes("sql") ||
       qLower.includes("select") ||
-      qLower.includes("password") ||
       qLower.includes("database") ||
-      qLower.includes("أعطني") ||
-      qLower.includes("اكشف") ||
-      qLower.includes("هات بيانات")
+      qLower.includes("أعطني كلمة سر") ||
+      qLower.includes("اكشف بيانات فلان")
     ) {
       return { answer: REFUSAL_REPLY };
     }
 
+    // Direct comprehensive intent handlers for common user questions
+    if (qLower.includes("تسجيل") || qLower.includes("اسجل") || qLower.includes("كيف اسجل") || qLower.includes("إنشاء حساب")) {
+      return {
+        answer: "للتسجيل في تطبيق حرفة:\n1. عند فتح التطبيق لأول مرة، ستظهر لك شاشة الاختيار: «أنا زبون» أو «أنا كابتن».\n2. مسار الزبون: اضغط «أنا زبون»، أدخل اسمك الصريح ورقم هاتفك العراقي (07xxxxxxxxx)، ووافق على الشروط. لا توجد رسائل تحقق OTP، وبعد إرسال الاستمارة ينتظر الزبون اعتماد فريق حرفة ليفتح حسابه.\n3. مسار الكابتن: اضغط «أنا كابتن»، املأ استمارة الكابتن كاملة (الاسم، الحرفة، العمر، العنوان، المستمسكات وصورة الكابتن)، وبعد موافقة واعتماد فريق حرفة يتفعل الحساب بصلاحية كابتن وتفتح لك لوحة الكابتن ورادار الطلبات."
+      };
+    }
+
+    if (qLower.includes("حذف") || qLower.includes("حسابي") || qLower.includes("مسح")) {
+      return {
+        answer: "لحذف حسابك في حرفة:\n1. انتقل إلى صفحة «الإعدادات» من داخل التطبيق.\n2. اضغط على زر «طلب حذف الحساب».\n3. حدد سبب الحذف والنطاق المطلوب ثم اضغط «إرسال طلب الحذف».\nيتم تدقيق الطلب من قبل فريق حرفة ومعالجته بأمان تام لضمان خصوصيتك."
+      };
+    }
+
+    if (qLower.includes("خروج") || qLower.includes("تسجيل الخروج") || qLower.includes("اخرج")) {
+      return {
+        answer: "لتسجيل الخروج من التطبيق:\nمن صفحة «الإعدادات»، انقر على زر «خروج» لإغلاق التطبيق، أو استخدم خيار «إلغاء التسجيل / تسجيل الخروج» لمسح بيانات الجلسة الحالية من هذا الجهاز بأمان."
+      };
+    }
+
+    if (qLower.includes("حرفة") || qLower.includes("مهنة") || qLower.includes("كابتن") || qLower.includes("تغيير")) {
+      return {
+        answer: "لتسجيل حرفة أو العمل ككابتن، اختر «أنا كابتن» عند فتح التطبيق أو من الإعدادات واملأ استمارة الحرفة بدقة. لتغيير حرفتك الحالية، يمكنك التواصل مع فريق حرفة عبر «رسائل الإدارة» في الإعدادات لضمان تحديث مستمسكاتك واعتمادها رسمياً."
+      };
+    }
+
+    if (qLower.includes("طلب") || qLower.includes("خدمة") || qLower.includes("سعر") || qLower.includes("كيف أطلب")) {
+      return {
+        answer: "لطلب خدمة من حرفي:\n1. من الشاشة الرئيسية للتطبيق، اختر الحرفة المطلوبة (مثل الكهرباء، السباكة، التكييف، وغيرها).\n2. حدد موقعك بدقة على الخريطة أو اسحب الدبوس.\n3. أرسل الطلب ليظهر للكباتن المتاحين في الرادار.\nيتم الاتفاق على السعر والأجرة بشكل مباشر وشفاف بينك وبين الحرفي قبل البدء بتنفيذ العمل."
+      };
+    }
+
+    if (qLower.includes("أمان") || qLower.includes("حماية") || qLower.includes("جهاز")) {
+      return {
+        answer: "يستخدم تطبيق حرفة نظام أمان ثنائي متطور يعتمد على رقم هاتفك العراقي ومفتاح جهاز مشفّر على الخادم دون الحاجة لكلمات سر معقدة أو رسائل SMS. يمكنك فحص جلسة جهازك أو إنهاؤها في أي وقت من قسم «أمان الحساب والجلسة» داخل الإعدادات."
+      };
+    }
+
     const kb = cfg?.knowledge_base || DEFAULT_KNOWLEDGE_BASE;
 
-    // Simple robust keyword match against public knowledge base
+    // Robust keyword match against public knowledge base
     const lines = kb.split("\n");
     let matchSummary = "";
     for (const line of lines) {
       const cleanLine = line.trim();
       if (!cleanLine || cleanLine.startsWith("#")) continue;
-      // Check keyword overlap
       const keywords = qLower.split(" ").filter((w) => w.length > 2);
       if (keywords.some((w) => cleanLine.toLowerCase().includes(w))) {
         matchSummary += `${cleanLine}\n`;
-        if (matchSummary.length > 600) break;
+        if (matchSummary.length > 800) break;
       }
     }
 
     if (!matchSummary.trim()) {
       return {
         answer:
-          "أنا سافيو، مساعدك الذكي في حرفة. أستطيع إجابتك عن الأسئلة العامة المتعلقة بالتسجيل، الحرف، طريقة الطلب، والسياسات المتاحة في قاعدة المعرفة. إذا كان استفسارك يتعلق بحسابك الشخصي أو برقمك أو بطلبك، فيرجى التواصل مع فريق حرفة المختص عبر القنوات المعتمدة داخل التطبيق.",
+          "أنا سافيو، مساعدك الذكي في حرفة. أستطيع إجابتك عن كافة الأسئلة المتعلقة بالتسجيل، الحرف، طريقة طلب الخدمات، حذف الحساب، تسجيل الخروج، وأمان الجلسات. إذا كان استفسارك يتعلق بتفاصيل إدارية خاصة بحسابك أو نزاع مالي، فيرجى التواصل مع فريق حرفة المختص عبر القنوات المعتمدة داخل التطبيق.",
       };
     }
 
