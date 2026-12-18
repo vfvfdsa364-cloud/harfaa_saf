@@ -301,7 +301,6 @@ export const redeemVoucher = createServerFn({ method: "POST" })
     await ownWallet(data.phone, data.deviceKey);
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    if (await trialOpen(sql)) throw new Error("التجربة ما زالت مجانية.");
     const { hash } = await codes();
     const hashValue = hash(data.code);
     const now = Date.now();

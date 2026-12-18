@@ -98,7 +98,7 @@ export function CardShop({ phone }: { phone: string }) {
       .catch(() => undefined);
   }, [phone, trialOpen]);
 
-  if (trialOpen !== false) return null;
+  if (!phone) return null;
 
   async function redeem() {
     void primeAudio();
@@ -148,21 +148,19 @@ export function CardShop({ phone }: { phone: string }) {
           </button>
         ))}
       </div>
-      {amount != null && (
-        <div className="mt-3 grid gap-2">
-          <p className="text-sm leading-6">اكتب رمز بطاقة حرفة الذي اشتريته.</p>
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="HRF-XXXX-XXXX"
-            className="h-12 rounded-xl bg-white px-3 font-bold tracking-wide text-[#10233d] outline-none"
-            dir="ltr"
-          />
-          <button type="button" disabled={busy || code.length < 12} onClick={() => void redeem()} className="h-12 rounded-xl bg-[#f0c014] font-bold text-[#1c1712] disabled:opacity-50">
-            {busy ? "جارٍ الشحن…" : "اشحن"}
-          </button>
-        </div>
-      )}
+      <div className="mt-3 grid gap-2">
+        <p className="text-sm leading-6">اكتب رمز بطاقة حرفة الذي اشتريته.</p>
+        <input
+          value={code}
+          onChange={(e) => setCode(e.target.value.toUpperCase())}
+          placeholder="HRF-XXXX-XXXX"
+          className="h-12 rounded-xl bg-white px-3 font-bold tracking-wide text-[#10233d] outline-none"
+          dir="ltr"
+        />
+        <button type="button" disabled={busy || !/^HRF-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code.trim().toUpperCase())} onClick={() => void redeem()} className="h-12 rounded-xl bg-[#f0c014] font-bold text-[#1c1712] disabled:opacity-50">
+          {busy ? "جارٍ الشحن…" : "اشحن البطاقة"}
+        </button>
+      </div>
       {note && <p className="mt-2 text-sm font-bold">{note}</p>}
       </div>
     </details>

@@ -6,7 +6,7 @@ import { isIraqiPhone } from "@/lib/phone";
 import { useApp } from "@/lib/store";
 import { claimAccountSession } from "@/lib/account";
 import { saveMember } from "@/lib/members";
-import { loadInternalWallet } from "@/lib/wallet";
+import { loadInternalWallet, redeemVoucher } from "@/lib/wallet";
 import { startWalletTopup, walletTopupGate } from "@/lib/zaincash";
 import { startAsiaTopup } from "@/lib/asiapay";
 import { USER_PAYOUT_LABEL, type UserPayoutMethod } from "@/lib/user-payout";
@@ -47,6 +47,8 @@ export function HarfaWallet() {
   const [payoutWallet, setPayoutWallet] = useState("");
   const [payoutAmount, setPayoutAmount] = useState("");
   const [payoutBusy, setPayoutBusy] = useState(false);
+  const [cardCode, setCardCode] = useState("");
+  const [cardBusy, setCardBusy] = useState(false);
   const payoutKey = useRef("");
   const spendable = Math.max(0, balance - pending);
 
@@ -153,6 +155,31 @@ export function HarfaWallet() {
     }
   }
 
+  async function addCard() {
+    if (cardBusy) return;
+    setCardBusy(true);
+    setNote("");
+    try {
+      const phone = own.replace(/\s/g, "");
+      const key = await captainDeviceKey(phone).catch(() => "");
+      const row = await redeemVoucher({ data: { phone, code: cardCode, deviceKey: key } });
+      setBalance(row.balance);
+      setCardCode("");
+      useApp.setState((state) => ({ captain: state.captain ? { ...state.captain, wallet: row.balance } : state.captain }));
+      const wallet = await loadInternalWallet({ data: { phone, deviceKey: key } }).catch(() => null);
+      if (wallet) {
+        setCards(wallet.cards);
+        setTopups(wallet.topups ?? []);
+        setPending(wallet.pending);
+      }
+      setNote(`أُضيفت بطاقة حرفة: ${dinar(row.added)}`);
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : "البطاقة لم تُقبل.");
+    } finally {
+      setCardBusy(false);
+    }
+  }
+
   async function cashOut() {
     if (payoutBusy) return;
     if (!payoutKey.current) payoutKey.current = crypto.randomUUID().replace(/-/g, "");
@@ -217,6 +244,27 @@ export function HarfaWallet() {
             <span className="block text-lg font-bold">{dinar(Math.max(0, balance))}</span>
             {pending > 0 && <span className="block text-xs text-stone">معلق {dinar(pending)}</span>}
           </span>
+        </div>
+        <div className="mt-3 grid gap-2 rounded-2xl bg-white p-3 ring-1 ring-[#146c36]/30">
+          <p className="text-sm font-bold text-[#146c36]">بطاقة حرفة</p>
+          <p className="text-xs leading-5 text-stone">اكتب رمز البطاقة التي اشتريتها. الرصيد يزيد فوراً بعد قبول الرمز.</p>
+          <input
+            value={cardCode}
+            dir="ltr"
+            autoCapitalize="characters"
+            onChange={(event) => {
+              const clean = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+              const body = clean.startsWith("HRF") ? clean.slice(3) : clean;
+              const left = body.slice(0, 4);
+              const right = body.slice(4, 8);
+              setCardCode(left ? `HRF-${left}${right ? `-${right}` : ""}` : "");
+            }}
+            placeholder="HRF-XXXX-XXXX"
+            className="h-12 rounded-xl bg-[#f7f5f0] px-3 text-center text-base font-bold tracking-wide text-ink ring-1 ring-line"
+          />
+          <button type="button" disabled={cardBusy || !/^HRF-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(cardCode)} onClick={() => void addCard()} className="h-12 rounded-xl bg-[#146c36] text-sm font-bold text-white disabled:opacity-50">
+            {cardBusy ? "جارٍ الإضافة…" : "إضافة البطاقة"}
+          </button>
         </div>
         <h3 className="mt-5 text-xl font-bold">قائمة العمليات المالية</h3>
         {topups.length === 0 && cards.length === 0 ? (
