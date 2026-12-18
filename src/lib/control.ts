@@ -929,25 +929,41 @@ export const ownerMail = createServerFn({ method: "POST" })
   .validator(() => ({}))
   .handler(async () => {
     const sql = await openOwner("mail");
-    const rows = await sql<{ id: string; phone: string; title: string; body: string; created_at: number }>`
-      select id, phone, title, body, created_at from admin_notices order by created_at desc limit 40
+    await sql`alter table admin_notices add column if not exists tone text not null default ''`.catch(() => undefined);
+    const { classifyAdminNoticeTone } = await import("@/lib/admin-notice-tone");
+    const rows = await sql<{ id: string; phone: string; title: string; body: string; created_at: number; tone?: string | null }>`
+      select id, phone, title, body, created_at, coalesce(tone, '') as tone from admin_notices order by created_at desc limit 40
     `.catch(() => []);
-    return rows.map((row) => ({ id: row.id, phone: row.phone, title: row.title, body: row.body, at: Number(row.created_at) }));
+    return rows.map((row) => ({
+      id: row.id,
+      phone: row.phone,
+      title: row.title,
+      body: row.body,
+      at: Number(row.created_at),
+      tone: classifyAdminNoticeTone({ id: row.id, title: row.title, body: row.body, tone: row.tone }),
+    }));
   });
 
 export const postMail = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
-    const row = (input ?? {}) as { audience?: string; phone?: string; title?: string; body?: string };
+    const row = (input ?? {}) as { audience?: string; phone?: string; title?: string; body?: string; tone?: string };
     const audience = row.audience === "customer" || row.audience === "captain" || row.audience === "one" ? row.audience : "all";
     const phone = String(row.phone ?? "").replace(/\s/g, "");
     const title = String(row.title ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
     const body = String(row.body ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 400);
+    const tone = row.tone === "deficiency" || row.tone === "ok" ? row.tone : "auto";
     if (title.length < 2 || body.length < 2) throw new Error("اكتب عنوان الرسالة ونصها");
     if (audience === "one" && !/^07\d{9}$/.test(phone)) throw new Error("اكتب رقم الهاتف");
-    return { audience, phone, title, body };
+    return { audience, phone, title, body, tone };
   })
   .handler(async ({ data }) => {
     const sql = await openOwner("mail");
+    await sql`alter table admin_notices add column if not exists tone text not null default ''`.catch(() => undefined);
+    const { classifyAdminNoticeTone } = await import("@/lib/admin-notice-tone");
+    const resolvedTone =
+      data.tone === "deficiency" || data.tone === "ok"
+        ? data.tone
+        : classifyAdminNoticeTone({ title: data.title, body: data.body });
     const people = await sql<{ phone: string; role: string }>`select phone, role from members where trashed_at is null limit 200`.catch(() => []);
     const phones = (data.audience === "one"
       ? [data.phone]
@@ -957,13 +973,13 @@ export const postMail = createServerFn({ method: "POST" })
     const now = Date.now();
     for (const phone of phones) {
       await sql`
-        insert into admin_notices (id, phone, title, body, created_at)
-        values (${`m-${now}-${phone}`.slice(0, 80)}, ${phone}, ${data.title}, ${data.body}, ${now})
+        insert into admin_notices (id, phone, title, body, created_at, tone)
+        values (${`m-${now}-${phone}`.slice(0, 80)}, ${phone}, ${data.title}, ${data.body}, ${now}, ${resolvedTone})
       `.catch(() => undefined);
     }
     const { alertPhoneList } = await import("@/lib/push-dispatch.server");
-    await alertPhoneList(phones, { title: data.title, body: data.body, url: "/settings", tag: "harfaa-mail" }).catch(() => undefined);
-    return { ok: true as const, sent: phones.length };
+    await alertPhoneList(phones, { title: data.title, body: data.body, url: "/settings#admin-mail", tag: "harfaa-mail" }).catch(() => undefined);
+    return { ok: true as const, sent: phones.length, tone: resolvedTone };
   });
 
 const RENEW_TITLE = "حدّث معلوماتك";

@@ -9,6 +9,10 @@ function allowedPush(data) {
 
 function sameOriginPath(value) {
   const raw = String(value || "");
+  if (raw.startsWith("/settings") || raw.startsWith("/profile")) {
+    if (raw.startsWith("//") || raw.includes("://") || raw.includes("\\")) return "/captain";
+    return raw.slice(0, 180);
+  }
   if (!raw.startsWith("/captain")) return "/captain";
   if (raw.startsWith("//") || raw.includes("://") || raw.includes("\\")) return "/captain";
   return raw.slice(0, 180);
@@ -62,6 +66,7 @@ self.addEventListener("push", (event) => {
   const title = typeof data.title === "string" && data.title ? data.title.slice(0, 80) : "⚡ كابتن حرفة: طلب جديد عاجل";
   const body = typeof data.body === "string" ? data.body.replace(/[<>]/g, "").slice(0, 180) : "طلب زبون عاجل على موقعك. افتح الشاشة للموافقة فوراً";
   const tag = /^harfaa-[a-z0-9-]{1,48}$/i.test(String(data.tag || "")) ? String(data.tag) : "harfaa-job-" + Date.now();
+  const isMail = tag.startsWith("harfaa-mail") || tag.startsWith("harfaa-renew");
   event.waitUntil(
     self.registration
       .showNotification(title, {
@@ -74,7 +79,7 @@ self.addEventListener("push", (event) => {
         requireInteraction: true,
         silent: false,
         vibrate: [500, 150, 500, 150, 500, 150, 800, 200, 800],
-        actions: [{ action: "open", title: "⚡ فتح الطلب والموافقة فوراً" }],
+        actions: [{ action: "open", title: isMail ? "فتح رسائل الإدارة" : "⚡ فتح الطلب والموافقة فوراً" }],
         data: { url: sameOriginPath(data.url) },
       })
       .then(() =>

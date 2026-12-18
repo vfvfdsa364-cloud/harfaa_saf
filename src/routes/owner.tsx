@@ -24,6 +24,7 @@ import { OwnerResidentVerifications } from "@/components/owner-resident-verifica
 import { OwnerDisputesGuard } from "@/components/owner-disputes-guard";
 import { OwnerRadioDesk } from "@/components/owner-radio-desk";
 import { ownerIntrusions } from "@/lib/intrusion";
+import { classifyAdminNoticeTone } from "@/lib/admin-notice-tone";
 
 function RaidList({ rows, deviceLockEnabled = true }) {
   const label = {
@@ -131,6 +132,7 @@ function OwnerPage() {
   const [mailPhone, setMailPhone] = useState("");
   const [mailTitle, setMailTitle] = useState("");
   const [mailBody, setMailBody] = useState("");
+  const [mailTone, setMailTone] = useState("auto");
   const [mailRows, setMailRows] = useState([]);
   const [mailBusy, setMailBusy] = useState(false);
   const [night, setNight] = useState(false);
@@ -791,6 +793,14 @@ function OwnerPage() {
           {mailAudience === "one" && (
             <input value={mailPhone} onChange={(e) => setMailPhone(e.target.value.replace(/\D/g, "").slice(0, 11))} placeholder="07xxxxxxxxx" dir="ltr" className="mt-2 h-11 w-full rounded-xl bg-white px-3 text-sm ring-1 ring-line" />
           )}
+          <label className="mt-2 block text-xs font-bold">
+            نوع الرسالة ولونها عند المستخدم
+            <select value={mailTone} onChange={(e) => setMailTone(e.target.value)} className="mt-1 h-11 w-full rounded-xl bg-white px-3 text-sm ring-1 ring-line">
+              <option value="auto">تلقائي حسب النص (نقص الحساب أحمر · وغيرها أخضر)</option>
+              <option value="ok">رسالة عادية / موافقة (أخضر)</option>
+              <option value="deficiency">نقص في الحساب / تنبيه (أحمر)</option>
+            </select>
+          </label>
           <input value={mailTitle} onChange={(e) => setMailTitle(e.target.value)} placeholder="عنوان الرسالة" className="mt-2 h-11 w-full rounded-xl bg-white px-3 text-sm ring-1 ring-line" />
           <textarea value={mailBody} onChange={(e) => setMailBody(e.target.value)} placeholder="نص الرسالة" className="mt-2 min-h-24 w-full rounded-xl bg-white px-3 py-2 text-sm ring-1 ring-line" />
           <button
@@ -798,11 +808,12 @@ function OwnerPage() {
             disabled={mailBusy}
             onClick={() => {
               setMailBusy(true);
-              void postMail({ data: { audience: mailAudience, phone: mailPhone, title: mailTitle, body: mailBody } })
+              void postMail({ data: { audience: mailAudience, phone: mailPhone, title: mailTitle, body: mailBody, tone: mailTone } })
                 .then((row) => {
                   flash(`أُرسلت إلى ${row.sent}`);
                   setMailTitle("");
                   setMailBody("");
+                  setMailTone("auto");
                   return ownerMail({ data: {} }).then(setMailRows);
                 })
                 .catch((reason) => flash(reason instanceof Error ? reason.message : "ما انرسلت الرسالة", true))
@@ -813,16 +824,35 @@ function OwnerPage() {
             {mailBusy ? "جاري الإرسال…" : "أرسل من حرفة"}
           </button>
           <div className="mt-2 grid gap-2">
-            {mailRows.length === 0 ? <Empty>لا رسائل بعد.</Empty> : mailRows.map((row) => (
-              <article
-                key={row.id}
-                className="rounded-2xl bg-[#fbfaf7] px-3 py-2 text-[#10233d] ring-1 ring-[#10233d]/10"
-              >
-                <p className="text-sm font-bold">{row.title}</p>
-                <p className="mt-1 text-xs leading-5">{row.body}</p>
-                <p className="mt-1 text-[11px] text-[#5d738c]" dir="ltr">{row.phone} · {when(row.at)}</p>
-              </article>
-            ))}
+            {mailRows.length === 0 ? <Empty>لا رسائل بعد.</Empty> : mailRows.map((row) => {
+              const isRed = classifyAdminNoticeTone(row) === "deficiency";
+              return (
+                <article
+                  key={row.id}
+                  className={
+                    isRed
+                      ? "rounded-2xl bg-[#9f1d1d] px-3 py-2.5 text-white ring-1 ring-white/20"
+                      : "rounded-2xl bg-[#123a66] px-3 py-2.5 text-white ring-1 ring-white/15"
+                  }
+                >
+                  <div className="flex items-center gap-2">
+                    <img
+                      src={markSrc(false, brand)}
+                      alt="شعار حرفة"
+                      width={24}
+                      height={24}
+                      className="size-6 shrink-0 rounded-md bg-white/15 object-cover ring-1 ring-[#f0c014]/70"
+                    />
+                    <p className="text-sm font-bold">{row.title}</p>
+                    <span className="ms-auto text-[11px] font-bold text-white/80">
+                      {isRed ? "أحمر · نقص" : "أخضر"}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs leading-5 text-white/95">{row.body}</p>
+                  <p className="mt-1 text-[11px] text-white/75" dir="ltr">{row.phone} · {when(row.at)}</p>
+                </article>
+              );
+            })}
           </div>
         </section>
         </div>

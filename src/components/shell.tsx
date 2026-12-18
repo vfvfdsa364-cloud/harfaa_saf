@@ -18,6 +18,7 @@ import { AppMark, markSrc, useBrand } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { RegisterDialog } from "@/components/register-dialog";
 import { CaptainAlarm } from "@/components/captain-alarm";
+import { AdminPing } from "@/components/day-note";
 import { SafetyButton } from "@/components/safety";
 import { pullLiveJobs } from "@/lib/live-jobs";
 import { readGps } from "@/lib/geo";
@@ -668,7 +669,10 @@ export function Shell({ children, docked = false }: { children: ReactNode; docke
           </div>
         </div>
       </header>
-      <main className="mx-auto flex w-full min-w-0 max-w-none flex-col gap-5 overflow-x-hidden px-4 py-5 sm:max-w-6xl sm:px-6 sm:py-7">{children}</main>
+      <main className="mx-auto flex w-full min-w-0 max-w-none flex-col gap-5 overflow-x-hidden px-4 py-5 sm:max-w-6xl sm:px-6 sm:py-7">
+        <AdminPing />
+        {children}
+      </main>
       <InstallBar />
       <nav className="fixed inset-x-0 bottom-0 z-40 w-full overflow-hidden border-t border-line bg-paper nav-safe md:hidden">
         <ul className={cn("grid", items.length >= 5 ? "grid-cols-5" : items.length > 3 ? "grid-cols-4" : "grid-cols-3")}>

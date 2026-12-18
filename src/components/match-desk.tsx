@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { Trash2 } from "lucide-react";
 import { JobRadar } from "@/captain/radar";
 import { captainWatch, customerRespond, customerWatch, engageOpenOrder, heartbeat, holdSearch, releaseSearch, respondOffer, searchRunning, setRadar, settlePrice, startSearch } from "@/lib/match-api";
 import type { CaptainMatchView, CustomerMatchView } from "@/lib/match-types";
@@ -8,6 +9,8 @@ import { deviceLinkStatus } from "@/lib/device-bind";
 import { distanceLabel } from "@/lib/geo";
 import { playMatchSound } from "@/lib/match-sound";
 import { watchMatch } from "@/lib/match-live";
+import { classifyAdminNoticeTone } from "@/lib/admin-notice-tone";
+import { markSrc, useBrand } from "@/lib/brand";
 import { saveOrderNotice } from "@/lib/notices";
 import { reportFault } from "@/lib/faults";
 import { formWarn } from "@/lib/form-warn";
@@ -1012,12 +1015,44 @@ export function CaptainReadiness() {
     return () => window.clearTimeout(wait);
   }, [captain?.phone, captain?.available, ready, device, radar, smart, trialOpen]);
 
+  const brand = useBrand();
   if (!toast) return null;
+  const isRed = classifyAdminNoticeTone({ id: "why-local", title: "لماذا لا يصل الطلب", body: toast }) === "deficiency";
   return (
-    <div role="status" className="mt-3 rounded-2xl bg-[#123a66] px-4 py-3 text-white">
-      <p className="text-[11px] text-white/70">رسائل الإدارة</p>
-      <p className="mt-0.5 font-bold">لماذا لا يصل الطلب</p>
-      <p className="mt-1 text-sm leading-6">{toast}</p>
+    <div
+      role="status"
+      className={
+        isRed
+          ? "mt-3 rounded-2xl bg-[#9f1d1d] px-4 py-3 text-white ring-1 ring-white/25"
+          : "mt-3 rounded-2xl bg-[#123a66] px-4 py-3 text-white ring-1 ring-white/15"
+      }
+    >
+      <div className="flex items-start gap-3">
+        <img
+          src={markSrc(true, brand)}
+          alt="شعار حرفة"
+          width={32}
+          height={32}
+          className="size-8 shrink-0 rounded-lg bg-white/15 object-cover ring-1 ring-[#f0c014]/75"
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-bold text-white/80">رسائل الإدارة · من حرفة</p>
+              <p className="mt-0.5 font-bold">لماذا لا يصل الطلب</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setToast("")}
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-black/25 px-2 text-[11px] font-bold text-white"
+            >
+              <Trash2 className="size-3" />
+              مسح
+            </button>
+          </div>
+          <p className="mt-1 text-sm leading-6">{toast}</p>
+        </div>
+      </div>
     </div>
   );
 }

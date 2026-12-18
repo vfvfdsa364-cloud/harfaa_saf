@@ -16,7 +16,9 @@ import { captainDeviceKey, deviceKey, forgetEdition } from "@/lib/device-key";
 import { resumeAccess } from "@/lib/access";
 import { askAccountRemoval } from "@/lib/account";
 import { checkSessionStatus, signOutAccount } from "@/lib/access";
-import { listNotices } from "@/lib/notices";
+import { clearNotices, deleteNotice, listNotices } from "@/lib/notices";
+import { classifyAdminNoticeTone, dailyGuideId, dismissLocalNotice, isLocalNoticeDismissed, type AdminNoticeTone } from "@/lib/admin-notice-tone";
+import { markSrc, useBrand } from "@/lib/brand";
 import { previewOrderRingtone, primeAudio, stopAlarm } from "@/lib/chime";
 import { buildNewOrderFx, buildStatusUpdateFx, emitOrderFx, resetOrderFxDedupe } from "@/lib/order-fx";
 import { dailyGuide } from "@/lib/guides";
@@ -847,47 +849,229 @@ function AdminMail() {
   const role = useApp((s) => s.role);
   const trialOpen = useApp((s) => s.trialOpen);
   const phone = useApp((s) => (s.role === "captain" ? s.captain?.phone : s.phone) ?? "");
-  const guide = trialOpen === false ? null : dailyGuide(role === "captain" ? "captain" : "customer");
-  const [rows, setRows] = useState<{ id: string; title: string; body: string; at: number }[]>([]);
+  const captainMode = role === "captain";
+  const brand = useBrand();
+  const guideRole = captainMode ? "captain" : "customer";
+  const guide = trialOpen === false ? null : dailyGuide(guideRole);
+  const guideId = dailyGuideId(guideRole);
+  const [guideHidden, setGuideHidden] = useState(() => isLocalNoticeDismissed(guideId));
+  const [rows, setRows] = useState<{ id: string; title: string; body: string; at: number; tone?: AdminNoticeTone }[]>([]);
+  const [busyId, setBusyId] = useState("");
+  const [clearingAll, setClearingAll] = useState(false);
+  const [openMail, setOpenMail] = useState(() => typeof window !== "undefined" && window.location.hash === "#admin-mail");
+
+  const resolveKey = useCallback(
+    (clean: string) =>
+      captainMode ? captainDeviceKey(clean).catch(() => deviceKey("captain")) : Promise.resolve(deviceKey("customer")),
+    [captainMode],
+  );
+
+  useEffect(() => {
+    setGuideHidden(isLocalNoticeDismissed(guideId));
+  }, [guideId]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.hash === "#admin-mail") {
+      setOpenMail(true);
+    }
+  }, []);
+
   useEffect(() => {
     const clean = phone.replace(/\s/g, "");
-    if (!/^07\d{9}$/.test(clean)) return;
+    if (!/^07\d{9}$/.test(clean)) {
+      setRows([]);
+      return;
+    }
     let alive = true;
-    const keyPromise = role === "captain" ? captainDeviceKey(clean).catch(() => deviceKey("captain")) : Promise.resolve(deviceKey("customer"));
-    void keyPromise
-      .then((key) => listNotices({ data: { phone: clean, deviceKey: key } }))
-      .then((next) => {
-        if (alive) setRows(next);
-      })
-      .catch(() => {
-        if (alive) setRows([]);
-      });
+    const load = () => {
+      void resolveKey(clean)
+        .then((key) => listNotices({ data: { phone: clean, deviceKey: key } }))
+        .then((next) => {
+          if (alive) setRows(next);
+        })
+        .catch(() => {
+          if (alive) setRows([]);
+        });
+    };
+    load();
+    window.addEventListener("harfaa-push", load);
     return () => {
       alive = false;
+      window.removeEventListener("harfaa-push", load);
     };
-  }, [phone, role]);
-  const count = rows.length + (guide ? 1 : 0);
+  }, [phone, resolveKey]);
+
+  const showGuide = Boolean(guide && !guideHidden);
+  const count = rows.length + (showGuide ? 1 : 0);
+  const hasDeficiency = rows.some((row) => classifyAdminNoticeTone(row) === "deficiency");
+  const cleanPhone = phone.replace(/\s/g, "");
+
+  async function removeServerNotice(id: string) {
+    if (!/^07\d{9}$/.test(cleanPhone) || busyId) return;
+    setBusyId(id);
+    try {
+      const key = await resolveKey(cleanPhone);
+      await deleteNotice({ data: { phone: cleanPhone, deviceKey: key, id } });
+      setRows((prev) => prev.filter((item) => item.id !== id));
+    } catch {
+      /* تعذر مسح الرسالة الآن، تبقى محفوظة */
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function clearAllNotices() {
+    if (clearingAll) return;
+    setClearingAll(true);
+    try {
+      if (showGuide) {
+        dismissLocalNotice(guideId);
+        setGuideHidden(true);
+      }
+      if (/^07\d{9}$/.test(cleanPhone) && rows.length > 0) {
+        const key = await resolveKey(cleanPhone);
+        await clearNotices({ data: { phone: cleanPhone, deviceKey: key } });
+        setRows([]);
+      }
+    } catch {
+      /* تعذر مسح الكل الآن */
+    } finally {
+      setClearingAll(false);
+    }
+  }
+
+  const emblemSrc = markSrc(captainMode, brand);
+
   return (
-    <details className="group mt-3 overflow-hidden rounded-2xl bg-paper text-ink ring-1 ring-line">
-      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 font-bold [&::-webkit-details-marker]:hidden">
-        <span>رسائل الإدارة</span>
-        <span className="text-sm text-stone transition group-open:rotate-180">{count > 0 ? count : "▾"}</span>
+    <details
+      id="admin-mail"
+      open={openMail}
+      onToggle={(event) => setOpenMail(event.currentTarget.open)}
+      className="group mt-3 overflow-hidden rounded-2xl bg-paper text-ink ring-1 ring-line"
+    >
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 font-bold [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 items-center gap-2.5">
+          <img
+            src={emblemSrc}
+            alt="شعار حرفة"
+            width={28}
+            height={28}
+            className="size-7 shrink-0 rounded-lg object-cover ring-1 ring-[#f0c014]/80"
+          />
+          <span className="truncate">رسائل الإدارة</span>
+          {hasDeficiency && (
+            <span className="rounded-md bg-[#d01212] px-2 py-0.5 text-[11px] font-bold text-white">
+              نقص في الحساب
+            </span>
+          )}
+        </span>
+        <span className="flex shrink-0 items-center gap-2 text-sm text-stone">
+          {count > 0 ? (
+            <span
+              className={cn(
+                "inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 text-xs font-bold text-white",
+                hasDeficiency ? "bg-[#9f1d1d]" : "bg-[#123a66]",
+              )}
+            >
+              {count}
+            </span>
+          ) : null}
+          <span className="transition group-open:rotate-180">▾</span>
+        </span>
       </summary>
       <div className="border-t border-line/50 px-4 py-3 text-sm leading-6">
-        {guide && (
-          <article className="rounded-xl bg-[#123a66] px-3 py-2 text-white">
-            <p className="text-[11px] text-white/70">فريق حرفة · تتجدد كل ٢٤ ساعة</p>
-            <p className="text-sm font-bold">{guide.title}</p>
-            <p className="mt-1 text-xs leading-5">{guide.body}</p>
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-stone">رسائل بشعار إدارة حرفة — يمكنك مسحها أو تركها.</p>
+          {count > 1 && (
+            <button
+              type="button"
+              disabled={clearingAll}
+              onClick={() => void clearAllNotices()}
+              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#fdeeee] px-2.5 text-xs font-bold text-[#9f1d1d] ring-1 ring-[#c62828]/30 disabled:opacity-60"
+            >
+              <Trash2 className="size-3.5" />
+              {clearingAll ? "جارٍ المسح..." : "مسح الكل"}
+            </button>
+          )}
+        </div>
+
+        {showGuide && guide && (
+          <article className="rounded-xl bg-[#123a66] px-3 py-2.5 text-white ring-1 ring-white/15">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <img
+                  src={emblemSrc}
+                  alt="شعار حرفة"
+                  width={32}
+                  height={32}
+                  className="size-8 shrink-0 rounded-lg bg-white/15 object-cover ring-1 ring-[#f0c014]/75"
+                />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-white/80">إدارة فريق حرفة · تتجدد كل ٢٤ ساعة</p>
+                  <p className="text-sm font-bold">{guide.title}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="مسح الرسالة"
+                onClick={() => {
+                  dismissLocalNotice(guideId);
+                  setGuideHidden(true);
+                }}
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-black/20 px-2 text-[11px] font-bold text-white hover:bg-black/30"
+              >
+                <Trash2 className="size-3" />
+                مسح
+              </button>
+            </div>
+            <p className="mt-1.5 text-xs leading-5 text-white/95">{guide.body}</p>
           </article>
         )}
-        {rows.map((row) => (
-          <article key={row.id} className="mt-2 rounded-xl bg-[#123a66] px-3 py-2 text-white">
-            <p className="text-sm font-bold">{row.title}</p>
-            <p className="mt-1 text-xs leading-5">{row.body}</p>
-          </article>
-        ))}
-        {!guide && rows.length === 0 && <p className="text-stone">لا توجد رسالة من إدارة فريق حرفة.</p>}
+
+        {rows.map((row) => {
+          const isRed = classifyAdminNoticeTone(row) === "deficiency";
+          const deletingThis = busyId === row.id;
+          return (
+            <article
+              key={row.id}
+              className={cn(
+                "mt-2 rounded-xl px-3 py-2.5 text-white ring-1",
+                isRed ? "bg-[#9f1d1d] ring-white/25" : "bg-[#123a66] ring-white/15",
+              )}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <img
+                    src={emblemSrc}
+                    alt="شعار حرفة"
+                    width={32}
+                    height={32}
+                    className="size-8 shrink-0 rounded-lg bg-white/15 object-cover ring-1 ring-[#f0c014]/75"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-white/80">
+                      إدارة حرفة{isRed ? " · نقص في الحساب" : " · رسالة إدارية"}
+                    </p>
+                    <p className="text-sm font-bold">{row.title}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={deletingThis}
+                  aria-label={`مسح رسالة ${row.title}`}
+                  onClick={() => void removeServerNotice(row.id)}
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-black/25 px-2 text-[11px] font-bold text-white hover:bg-black/35 disabled:opacity-60"
+                >
+                  <Trash2 className="size-3" />
+                  {deletingThis ? "…" : "مسح"}
+                </button>
+              </div>
+              <p className="mt-1.5 text-xs leading-5 text-white/95">{row.body}</p>
+            </article>
+          );
+        })}
+
+        {count === 0 && <p className="text-stone">لا توجد رسالة من إدارة فريق حرفة.</p>}
       </div>
     </details>
   );

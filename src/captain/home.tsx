@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { Check, Copy, Navigation } from "lucide-react";
+import { Check, Copy, Navigation, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CaptainJobCard } from "@/captain/job-card";
 import { CaptainMatch, CaptainReadiness } from "@/components/match-desk";
 import { CaptainRegister } from "@/captain/register";
 import { CardShop } from "@/captain/credit";
-import { AppMark } from "@/lib/brand";
+import { AppMark, markSrc, useBrand } from "@/lib/brand";
 import { DayNote } from "@/components/day-note";
 import { FormAlert } from "@/components/form-alert";
 import { Shell } from "@/components/shell";
@@ -346,6 +346,7 @@ export function CaptainDesk() {
 function WalletClosedNote() {
   const trialOpen = useApp((s) => s.trialOpen);
   const wallet = useApp((s) => s.captain?.wallet ?? 0);
+  const brand = useBrand();
   const closed = trialOpen === false && wallet <= 0;
   const [toast, setToast] = useState(closed);
   useEffect(() => {
@@ -354,17 +355,40 @@ function WalletClosedNote() {
       return;
     }
     setToast(true);
-    const timer = window.setTimeout(() => setToast(false), 3000);
+    const timer = window.setTimeout(() => setToast(false), 5000);
     return () => window.clearTimeout(timer);
   }, [closed]);
   if (!closed) return null;
   return (
     <>
       {toast && (
-        <div role="status" className="mt-3 rounded-2xl bg-[#9f1d1d] px-4 py-3 text-white">
-          <p className="text-[11px] text-white/75">رسائل الإدارة</p>
-          <p className="mt-0.5 font-bold">الحساب مقفل</p>
-          <p className="mt-1 text-sm leading-6">رصيدك صفر. الحساب مقفل حتى تشحن الرصيد.</p>
+        <div role="status" className="mt-3 rounded-2xl bg-[#9f1d1d] px-4 py-3 text-white ring-1 ring-white/25">
+          <div className="flex items-start gap-3">
+            <img
+              src={markSrc(true, brand)}
+              alt="شعار حرفة"
+              width={32}
+              height={32}
+              className="size-8 shrink-0 rounded-lg bg-white/15 object-cover ring-1 ring-[#f0c014]/75"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-bold text-white/80">رسائل الإدارة · نقص في الحساب</p>
+                  <p className="mt-0.5 font-bold">الحساب مقفل</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setToast(false)}
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-black/25 px-2 text-[11px] font-bold text-white"
+                >
+                  <Trash2 className="size-3" />
+                  مسح
+                </button>
+              </div>
+              <p className="mt-1 text-sm leading-6">رصيدك صفر. الحساب مقفل حتى تشحن الرصيد.</p>
+            </div>
+          </div>
         </div>
       )}
     </>

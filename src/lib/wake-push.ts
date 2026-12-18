@@ -255,7 +255,12 @@ export async function enableCaptainPush(captain: { phone: string; tradeId: strin
   return enableLivePush(captain, quiet, "captain");
 }
 
-export async function showJobNotice(title: string, body: string, tag: string) {
+export async function showJobNotice(
+  title: string,
+  body: string,
+  tag: string,
+  options?: { url?: string; actionTitle?: string; requireInteraction?: boolean },
+) {
   if (typeof window === "undefined" || !("Notification" in window) || Notification.permission !== "granted") return;
   if (!("serviceWorker" in navigator)) return;
   const safe = /^harfaa-[a-z0-9-]{1,48}$/i.test(tag) ? tag : "harfaa-job";
@@ -265,6 +270,9 @@ export async function showJobNotice(title: string, body: string, tag: string) {
   const reg = (await navigator.serviceWorker.getRegistration(scope)) ?? (await navigator.serviceWorker.register(script, { scope, updateViaCache: "none" }));
   const icon = captain ? "/captain-icon-192.png" : "/icon-192.png";
   const image = captain ? "/captain-icon-512.png" : "/icon-512.png";
+  const isMail = safe.startsWith("harfaa-mail") || safe.startsWith("harfaa-renew") || safe.startsWith("harfaa-notice");
+  const targetUrl = options?.url ?? (isMail ? "/settings#admin-mail" : "/captain/jobs");
+  const actionTitle = options?.actionTitle ?? (isMail ? "فتح رسائل الإدارة" : "⚡ فتح الطلب والموافقة فوراً");
   await reg.showNotification(title.slice(0, 80), {
     body: body.replace(/[<>]/g, "").slice(0, 180),
     icon,
@@ -272,10 +280,10 @@ export async function showJobNotice(title: string, body: string, tag: string) {
     image,
     tag: safe,
     renotify: true,
-    requireInteraction: true,
+    requireInteraction: options?.requireInteraction ?? true,
     silent: false,
-    data: { url: "/captain/jobs" },
+    data: { url: targetUrl },
     vibrate: [500, 150, 500, 150, 500, 150, 800, 200, 800],
-    actions: [{ action: "open", title: "⚡ فتح الطلب والموافقة فوراً" }],
+    actions: [{ action: "open", title: actionTitle }],
   } as NotificationOptions);
 }
