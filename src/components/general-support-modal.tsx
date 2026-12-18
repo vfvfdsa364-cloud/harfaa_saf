@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Bot, HelpCircle, Send, ShieldAlert, Trash2, X } from "lucide-react";
+import { Bot, HelpCircle, MessageCircle, Send, ShieldAlert, Trash2, X } from "lucide-react";
 import { AppMark, markSrc, useBrand } from "@/lib/brand";
 import { askSavio, getSavioConfig } from "@/lib/savio";
 import { DEFAULT_DISCLAIMER } from "@/lib/savio-data";
 import { useApp } from "@/lib/store";
+import { sendMySupportMessage } from "@/lib/profile-support";
+import { deviceKey, captainDeviceKey } from "@/lib/device-key";
+import { toIraqiPhone } from "@/lib/phone";
 import { cn } from "@/lib/cn";
 
 type Message = {
@@ -22,24 +25,38 @@ export function GeneralSupportModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const role = useApp((s) => s.role);
-  const phone = useApp((s) => (s.role === "captain" ? s.captain?.phone : s.phone) ?? "");
+  const customerPhone = useApp((s) => s.phone);
+  const captainPhone = useApp((s) => s.captain?.phone);
+  const currentPhone = (role === "captain" ? captainPhone : customerPhone) ?? "";
   const captainMode = role === "captain";
   const brand = useBrand();
 
-  const [tab, setTab] = useState<"savio" | "disclaimer">("savio");
+  const [tab, setTab] = useState<"savio" | "message" | "disclaimer">("savio");
   const [disclaimer, setDisclaimer] = useState(DEFAULT_DISCLAIMER);
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "welcome",
       sender: "savio",
-      text: "مرحباً بك، أنا سافيو، مساعدك الذكي في حرفة. كيف يمكنني مساعدتك اليوم؟",
+      text: "مرحباً بك، أنا سافيو، مساعدك الذكي في حرفة. كيف يمكنني مساعدتك اليوم؟ أو يمكنك إرسال رسالة خاصة إلى الإدارة من تبويب (رسالة للإدارة).",
       at: Date.now(),
     },
   ]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [errorBanner, setErrorBanner] = useState("");
+
+  const [privateBody, setPrivateBody] = useState("");
+  const [privatePhone, setPrivatePhone] = useState(currentPhone);
+  const [privateBusy, setPrivateBusy] = useState(false);
+  const [privateNotice, setPrivateNotice] = useState("");
+
   const chatEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (currentPhone && !privatePhone) {
+      setPrivatePhone(currentPhone);
+    }
+  }, [currentPhone, privatePhone]);
 
   useEffect(() => {
     void getSavioConfig({})
@@ -50,10 +67,10 @@ export function GeneralSupportModal({
   }, []);
 
   useEffect(() => {
-    if (open) {
+    if (open && tab === "savio") {
       chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
-  }, [open, messages]);
+  }, [open, messages, tab]);
 
   async function handleSend() {
     const q = input.trim();
@@ -70,7 +87,7 @@ export function GeneralSupportModal({
     setBusy(true);
 
     try {
-      const res = await askSavio({ data: { query: q, phone } });
+      const res = await askSavio({ data: { query: q, phone: currentPhone } });
       const savioMsg: Message = {
         id: `s-${Date.now()}`,
         sender: "savio",
@@ -89,6 +106,38 @@ export function GeneralSupportModal({
       setMessages((prev) => [...prev, failMsg]);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleSendPrivateMessage() {
+    const cleanPhone = toIraqiPhone(privatePhone || currentPhone);
+    const body = privateBody.trim();
+    if (!cleanPhone || body.length < 2) {
+      setPrivateNotice("أدخل رقم هاتف عراقي صالح واكتب رسالتك لفريق الإدارة.");
+      return;
+    }
+    setPrivateBusy(true);
+    setPrivateNotice("");
+    try {
+      const key = captainMode
+        ? await captainDeviceKey(cleanPhone).catch(() => deviceKey("captain"))
+        : deviceKey("customer");
+      const name = captainMode ? (useApp.getState().captain?.name || "كابتن حرفة") : (useApp.getState().customerName || "زبون حرفة");
+      await sendMySupportMessage({
+        data: {
+          phone: cleanPhone,
+          role: captainMode ? "captain" : "customer",
+          senderName: name,
+          body,
+          deviceKey: key,
+        },
+      });
+      setPrivateNotice("تم إرسال رسالتك الخاصة إلى إدارة فريق حرفة بنجاح. سيتم مراجعتها ومعالجتها في أقرب وقت.");
+      setPrivateBody("");
+    } catch (err) {
+      setPrivateNotice(err instanceof Error ? err.message : "تعذر إرسال الرسالة. تأكد من صحة رقم الهاتف.");
+    } finally {
+      setPrivateBusy(false);
     }
   }
 
@@ -136,25 +185,38 @@ export function GeneralSupportModal({
             </Dialog.Close>
           </div>
 
-          <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="mt-3 grid grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => setTab("savio")}
               className={cn(
-                "flex h-11 items-center justify-center gap-2 rounded-2xl text-xs font-bold transition-all",
+                "flex h-11 items-center justify-center gap-1.5 rounded-2xl text-xs font-bold transition-all",
                 tab === "savio"
                   ? "bg-[#123a66] text-white shadow-md ring-2 ring-[#f0c014]"
                   : "bg-sand text-ink ring-1 ring-line hover:bg-line/20"
               )}
             >
               <Bot className="size-4 text-[#f0c014]" />
-              سافيو – SAVIO
+              سافيو
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("message")}
+              className={cn(
+                "flex h-11 items-center justify-center gap-1.5 rounded-2xl text-xs font-bold transition-all",
+                tab === "message"
+                  ? "bg-[#123a66] text-white shadow-md ring-2 ring-[#f0c014]"
+                  : "bg-sand text-ink ring-1 ring-line hover:bg-line/20"
+              )}
+            >
+              <MessageCircle className="size-4 text-[#f0c014]" />
+              رسالة للإدارة
             </button>
             <button
               type="button"
               onClick={() => setTab("disclaimer")}
               className={cn(
-                "flex h-11 items-center justify-center gap-2 rounded-2xl text-xs font-bold transition-all",
+                "flex h-11 items-center justify-center gap-1.5 rounded-2xl text-xs font-bold transition-all",
                 tab === "disclaimer"
                   ? "bg-[#123a66] text-white shadow-md ring-2 ring-[#f0c014]"
                   : "bg-sand text-ink ring-1 ring-line hover:bg-line/20"
@@ -251,6 +313,56 @@ export function GeneralSupportModal({
                   >
                     <span>إرسال</span>
                     <Send className="size-3.5" />
+                  </button>
+                </div>
+              </div>
+            ) : tab === "message" ? (
+              <div className="min-h-0 flex-1 overflow-y-auto space-y-3 p-1 text-xs">
+                <div className="rounded-2xl bg-paper p-4 ring-1 ring-line space-y-3">
+                  <h3 className="text-sm font-bold text-ink flex items-center gap-2">
+                    <MessageCircle className="size-4 text-[#123a66]" />
+                    إرسال رسالة خاصة إلى إدارة فريق حرفة
+                  </h3>
+                  <p className="text-xs leading-5 text-stone">
+                    إذا واجهتك مشكلة خاصة لا تستطيع حلها عبر المساعد الذكي، أو كنت بحاجة لمساعدة إدارية خاصة، يمكنك إرسال رسالة مباشرة إلى لوحة فريق حرفة وسيقوم الفريق بمراجعتها والرد عليك.
+                  </p>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-ink">رقم الهاتف (العراقي)</label>
+                    <input
+                      value={privatePhone}
+                      onChange={(e) => setPrivatePhone(e.target.value.replace(/\D/g, "").slice(0, 11))}
+                      placeholder="07xxxxxxxx"
+                      dir="ltr"
+                      className="h-11 w-full rounded-xl bg-sand/50 px-3 text-xs text-ink outline-none ring-1 ring-line focus:ring-2 focus:ring-[#123a66]"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-ink">نص الرسالة أو تفاصيل المشكلة</label>
+                    <textarea
+                      value={privateBody}
+                      onChange={(e) => setPrivateBody(e.target.value.slice(0, 800))}
+                      rows={5}
+                      placeholder="اكتب رسالتك لفريق الإدارة هنا..."
+                      className="w-full rounded-xl bg-sand/50 p-3 text-xs leading-6 text-ink outline-none ring-1 ring-line focus:ring-2 focus:ring-[#123a66]"
+                    />
+                  </div>
+
+                  {privateNotice && (
+                    <p className={cn("rounded-xl p-2.5 text-xs font-bold", privateNotice.includes("تم") ? "bg-[#e8f7ee] text-[#146c36]" : "bg-[#fdeeee] text-[#9f1d1d]")}>
+                      {privateNotice}
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={privateBusy || privateBody.trim().length < 2}
+                    onClick={() => void handleSendPrivateMessage()}
+                    className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#123a66] text-xs font-bold text-white shadow-md disabled:opacity-50"
+                  >
+                    <Send className="size-3.5" />
+                    <span>{privateBusy ? "جارٍ الإرسال..." : "إرسال الرسالة الخاصة إلى الإدارة"}</span>
                   </button>
                 </div>
               </div>
