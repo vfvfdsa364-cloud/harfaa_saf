@@ -36,8 +36,6 @@ export function CaptainRegister() {
   const address = captain?.area ?? "";
   const [waiting, setWaiting] = useState(false);
   const [sending, setSending] = useState(false);
-  const [againAt, setAgainAt] = useState(0);
-  const [, setClock] = useState(0);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [welcome, setWelcome] = useState(false);
@@ -223,14 +221,6 @@ export function CaptainRegister() {
     };
   }, [waiting, editing, phone, fullName, years, age, tradeId, cityId, address, fitness, photo, accepted]);
 
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = window.setInterval(() => setClock(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [waiting]);
-
-  const canResend = waiting && againAt > 0 && Date.now() >= againAt;
-
   async function submit(e: FormEvent) {
     e.preventDefault();
     const name = fullName.trim();
@@ -265,7 +255,7 @@ export function CaptainRegister() {
       return;
     }
     if (!accepted) {
-      setError("وافق على شروط الاستخدام أولاً.");
+      setError("وافق على شروط الاستخدام وسياسة الخصوصية أولاً.");
       setSaved(false);
       return;
     }
@@ -356,25 +346,9 @@ export function CaptainRegister() {
         if ("harfaaCode" in sent && typeof sent.harfaaCode === "string" && sent.harfaaCode) {
           setCaptainHarfaaCode(sent.harfaaCode);
         }
-        if (sent.state === "active") {
-          setWaiting(false);
-          openCaptain(clean, name);
-          return;
-        }
-        if (sent.state === "approved") {
-          const again = await deskStatus({ data: { phone: clean, purpose: "captain", deviceKey: key } });
-          if ("harfaaCode" in again && typeof again.harfaaCode === "string" && again.harfaaCode) {
-            setCaptainHarfaaCode(again.harfaaCode);
-          }
-          if (again.state === "approved" && "code" in again && again.code) {
-            await complete(clean, again.code, name);
-            return;
-          }
-        }
-        setAgainAt(Number(sent.retryAt) || Date.now() + 15 * 60 * 1000);
+        setWaiting(true);
       } catch (reason) {
         setWaiting(false);
-        setAgainAt(0);
         setError(reason instanceof Error ? reason.message : "تعذر إرسال الطلب.");
       } finally {
         setSending(false);
@@ -397,7 +371,7 @@ export function CaptainRegister() {
       )}
       <label className="grid gap-1.5 text-sm font-medium">
         الاسم الكامل
-        <span className="text-xs font-normal text-stone">إلزامي كما في الهوية. رقم واحد لحساب الكابتن، واسم واحد. إذا اكتملت الاستمارة يُفتح التطبيق، ويراجعها فريق حرفة بعد الفتح.</span>
+        <span className="text-xs font-normal text-stone">إلزامي كما في الهوية. رقم واحد لحساب الكابتن، ويُرسل الطلب إلى فريق حرفة للاعتماد.</span>
         <input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="الاسم الثلاثي" className="h-12 rounded-xl bg-sand px-3 font-normal outline-none ring-1 ring-line" />
       </label>
       <label className="grid gap-1.5 text-sm font-medium">
@@ -443,7 +417,7 @@ export function CaptainRegister() {
       <label className="flex items-center gap-2 text-sm font-bold leading-6">
         <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="size-5 shrink-0" />
         <span>
-          أوافق على جميع <Link to="/terms" className="text-[#123a66] underline">شروط الاستخدام</Link>
+          أوافق على <Link to="/terms" className="text-[#123a66] underline">شروط الاستخدام</Link> و<Link to="/privacy" className="text-[#123a66] underline">سياسة الخصوصية</Link>
         </span>
       </label>
       {captainHarfaaCode && (
@@ -472,23 +446,21 @@ export function CaptainRegister() {
         <p className="rounded-xl bg-[#123a66]/10 px-3 py-2 text-sm font-semibold leading-6 text-[#123a66]">
           {residentState.nationalityType === "foreign"
             ? "تم استلام طلبك ووثائق الإقامة. حسابك قيد المراجعة ولن يتمكن من استقبال أو تنفيذ الطلبات حتى موافقة الإدارة."
-            : "تم استلام طلبك ويصدر رمزك التعريفي تلقائياً. يفتح التطبيق فور اكتمال الاستمارة أو بعد مراجعة فريق حرفة."}
+            : "تم استلام طلب التسجيل وإصدار رمزك التعريفي. حسابك قيد المراجعة بانتظار اعتماد فريق حرفة وتُفتح واجهة الكابتن تلقائياً بعد الموافقة."}
         </p>
       )}
       <button
         type="submit"
-        disabled={sending || (waiting && !canResend && !captain)}
+        disabled={sending || (waiting && !captain)}
         className="h-12 rounded-xl bg-copper font-semibold text-on-copper disabled:opacity-70"
       >
         {captain
           ? "حفظ التعديل"
           : sending
-            ? "جارٍ حفظ الطلب والوثائق…"
-            : waiting && !canResend
+            ? "جارٍ إرسال الطلب…"
+            : waiting
               ? "قيد المراجعة"
-              : canResend
-                ? "أعد الإرسال"
-                : "سجّل ككابتن"}
+              : "سجّل ككابتن"}
       </button>
     </form>
   );

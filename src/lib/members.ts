@@ -40,11 +40,23 @@ export const saveMember = createServerFn({ method: "POST" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const now = Date.now();
-    const prior = await sql<{ role: string }>`select role from members where phone = ${actor.phone} limit 1`;
-    const existingRole = prior[0]?.role;
+    const prior = await sql<{ role: string; trashed_at: number | null }>`select role, trashed_at from members where phone = ${actor.phone} limit 1`;
+    const existingRole = prior[0] && !prior[0].trashed_at ? prior[0].role : "";
     let role: "customer" | "captain" | "owner" = data.role === "captain" ? "captain" : "customer";
     if (existingRole === "owner") {
       role = "owner";
+    } else if (existingRole && existingRole !== role) {
+      const targetPurpose = role === "captain" ? "captain" : "customer";
+      const approved = await sql<{ phone: string }>`
+        select phone from desk_codes
+        where phone = ${actor.phone} and purpose = ${targetPurpose}
+          and coalesce(approved_at, 0) > 0
+          and (coalesce(rejected_at, 0) <= 0 or coalesce(approved_at, 0) >= coalesce(rejected_at, 0))
+        limit 1
+      `.catch(() => []);
+      if (!approved[0]) {
+        throw new Error("لا يُسمح بتغيير دور الحساب بين زبون وكابتن دون اعتماد رسمي من فريق حرفة.");
+      }
     } else if (role === "captain" && actor.role !== "captain" && actor.role !== "owner") {
       const approved = await sql<{ phone: string }>`
         select phone from desk_codes
@@ -103,12 +115,12 @@ export const fileCaptain = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }) => {
     const { sendAccessCode } = await import("@/lib/access.server");
-    const sent = await sendAccessCode({
+    await sendAccessCode({
       phone: data.phone,
       purpose: "captain",
       name: data.name,
       address: data.address,
       deviceKey: data.deviceKey,
     });
-    return { ok: true as const, state: sent.state === "active" || sent.state === "approved" ? "approved" as const : "pending" as const };
+    return { ok: true as const, state: "pending" as const };
   });

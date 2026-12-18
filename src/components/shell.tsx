@@ -30,6 +30,7 @@ import { formWarn } from "@/lib/form-warn";
 import { deviceKey } from "@/lib/device-key";
 import { useT } from "@/lib/i18n";
 import { keepInstallPrompt } from "@/lib/pwa-install";
+import { checkDeviceAccount } from "@/lib/access";
 import { droppedName, useApp } from "@/lib/store";
 
 const NAV = [
@@ -271,6 +272,57 @@ export function Shell({ children, docked = false }: { children: ReactNode; docke
         .catch(() => {
           if (!stop) setRelease("ok");
         });
+
+      const skipAutoRoute = path === "/owner" || path === "/privacy" || path === "/terms" || path === "/refund" || path === "/review";
+      if (!skipAutoRoute) {
+        void checkDeviceAccount({
+          data: {
+            customerKey: deviceKey("customer"),
+            captainKey: deviceKey("captain"),
+          },
+        })
+          .then((res) => {
+            if (stop) return;
+            const st = useApp.getState();
+            const edition = typeof localStorage !== "undefined" ? localStorage.getItem("harfaa-edition") : null;
+            const cap = res.captain;
+            const cust = res.customer;
+
+            if (cap?.status === "approved" && cap.phone) {
+              if (!st.captain || st.captain.phone.replace(/\s/g, "") !== cap.phone) {
+                st.setCaptain({
+                  name: cap.name || "كابتن",
+                  phone: cap.phone,
+                  tradeId: cap.tradeId || st.captain?.tradeId || "blacksmith",
+                  cityId: cap.cityId || st.captain?.cityId || "baghdad",
+                  area: cap.address || st.captain?.area || "",
+                  price: st.captain?.price ?? 25000,
+                  years: st.captain?.years ?? 5,
+                  bio: st.captain?.bio ?? "",
+                  available: st.captain?.available ?? true,
+                  offer: st.captain?.offer ?? 0,
+                  rating: st.captain?.rating ?? 0,
+                  ratingCount: st.captain?.ratingCount ?? 0,
+                  age: cap.age || st.captain?.age || 25,
+                  fitness: cap.fitness || st.captain?.fitness || "يتحمل العمل الشاق",
+                  photo: cap.photo || st.captain?.photo || "",
+                });
+              }
+              if (edition === "captain" || (!cust && path === "/" && !/^07\d{9}$/.test(st.phone.replace(/\s/g, "")))) {
+                st.setRole("captain");
+                if (path === "/") void navigate({ to: "/captain", replace: true });
+              }
+            }
+
+            if (cust?.status === "approved" && cust.phone) {
+              if (st.phone.replace(/\s/g, "") !== cust.phone) {
+                st.register(cust.name || "زبون", cust.phone, cust.address || "العراق · بغداد");
+                if (edition !== "captain") st.setRole("customer");
+              }
+            }
+          })
+          .catch(() => undefined);
+      }
     };
 
     syncOnEntry(true);
@@ -298,7 +350,7 @@ export function Shell({ children, docked = false }: { children: ReactNode; docke
       window.removeEventListener("online", onOnline);
       window.removeEventListener("harfaa:app-resume", onAppResume);
     };
-  }, [ready]);
+  }, [ready, path, navigate]);
 
   useEffect(() => {
     const icon = document.querySelector<HTMLLinkElement>("link[rel='icon']");

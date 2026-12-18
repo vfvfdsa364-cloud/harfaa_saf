@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { BadgeCheck, MapPin, Search, ShieldCheck, Sparkles, Star, Wrench } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { ExitMark } from "@/components/exit-mark";
@@ -111,6 +111,7 @@ function Welcome({ onEnter }: { onEnter: (query: string) => void }) {
                 void installCustomer().then((result) => {
                   setInstallNote(result === "manual" ? "من قائمة المتصفح اختر تثبيت التطبيق." : "");
                 });
+                useApp.getState().openGate();
               }}
               className="harfaa-tap rounded-2xl bg-[#146c36] px-2 py-3 text-white"
             >
@@ -221,9 +222,17 @@ function Home() {
       window.clearInterval(timer);
     };
   }, []);
+  const navigate = useNavigate();
   const cleanPhone = phone.replace(/\s/g, "");
   const captainLocked = rememberedCaptainPhone();
   const known = isIraqiPhone(cleanPhone) && cleanPhone !== captainPhone.replace(/\s/g, "") && cleanPhone !== captainLocked;
+  const editionCaptain = ready && typeof localStorage !== "undefined" && localStorage.getItem("harfaa-edition") === "captain";
+  useEffect(() => {
+    if (!ready || known) return;
+    if (editionCaptain && isIraqiPhone(captainPhone.replace(/\s/g, ""))) {
+      void navigate({ to: "/captain", replace: true });
+    }
+  }, [ready, known, editionCaptain, captainPhone, navigate]);
   if (!ready) return <Shell>{null}</Shell>;
   if (!known) {
     return <Welcome onEnter={(query) => { setQ(query); openGate(); }} />;

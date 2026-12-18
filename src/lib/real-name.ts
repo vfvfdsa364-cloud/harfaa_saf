@@ -17,3 +17,22 @@ export function assertRealPersonName(value: string) {
   if (!isRealPersonName(name)) throw new Error("اكتب الاسم الحقيقي: اسمان عربيان على الأقل، من غير أرقام أو كلمة تجريبية.");
   return name;
 }
+
+export function isExplicitFullName(value: string) {
+  const name = String(value ?? "").replace(/\s+/g, " ").trim();
+  const parts = name.split(" ").filter(Boolean);
+  if (parts.length < 2 || parts.length > 5) return false;
+  if (/[0-9٠-٩]/.test(name)) return false;
+  if (!parts.every((part) => /^[\u0600-\u06FFA-Za-z]{2,20}$/.test(part))) return false;
+  const flat = name.replace(/\s/g, "").toLowerCase();
+  if (FAKE.some((word) => flat.includes(word) || name.toLowerCase().includes(word))) return false;
+  return true;
+}
+
+export function assertCustomerFullName(value: string) {
+  const name = String(value ?? "").replace(/\s+/g, " ").trim();
+  if (!isExplicitFullName(name)) {
+    throw new Error("اكتب الاسم الصريح والكامل (الاسم واللقب على الأقل، بدون أرقام أو كلمات تجريبية).");
+  }
+  return name;
+}

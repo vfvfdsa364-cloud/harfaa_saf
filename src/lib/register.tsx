@@ -195,18 +195,6 @@ export function CaptainRegister() {
         const cityName = city?.name ?? "";
         const dossier = `${trade?.name ?? tradeId} · العمر ${Math.round(yearsOld)} · خبرة ${Math.round(experience)} سنة · ${fitness} · ${cityName}`;
         const sent = await requestAccessCode({ data: { phone: clean, purpose: "captain", name, address: dossier, deviceKey: deviceKey("captain") } });
-        if (sent.state === "active") {
-          setWaiting(false);
-          openCaptain(clean, name);
-          return;
-        }
-        if (sent.state === "approved") {
-          const again = await deskStatus({ data: { phone: clean, purpose: "captain", deviceKey: deviceKey("captain") } });
-          if (again.state === "approved" && "code" in again && again.code) {
-            await complete(clean, again.code, name);
-            return;
-          }
-        }
         setAgainAt(Number(sent.retryAt) || Date.now() + 15 * 60 * 1000);
       } catch (reason) {
         setWaiting(false);

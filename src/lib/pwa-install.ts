@@ -57,5 +57,5 @@ export async function installCustomer() {
 
 export function installCaptain() {
   remember("captain");
-  openInPhoneBrowser("https://www.harfaa.com/captain?edition=captain&install=1");
+  window.location.assign("/captain");
 }

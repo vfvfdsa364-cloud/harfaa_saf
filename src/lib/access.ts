@@ -230,3 +230,29 @@ export const checkSessionStatus = createServerFn({ method: "POST" })
     return checkAccountSessionStatus(data);
   });
 
+export const ownerDeskDecisions = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const limit = Number((input as { limit?: number } | null)?.limit ?? 40);
+    return { limit: Number.isFinite(limit) ? Math.max(1, Math.min(100, Math.round(limit))) : 40 };
+  })
+  .handler(async ({ data }) => {
+    const { listDeskDecisions } = await import("@/lib/access.server");
+    return listDeskDecisions(data.limit);
+  });
+
+export const checkDeviceAccount = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const row = (input ?? {}) as { customerKey?: string; captainKey?: string };
+    const customerKey = String(row.customerKey ?? "");
+    const captainKey = String(row.captainKey ?? "");
+    return {
+      customerKey: /^[A-Za-z0-9_-]{43,128}$/.test(customerKey) ? customerKey : "",
+      captainKey: /^[A-Za-z0-9_-]{43,128}$/.test(captainKey) ? captainKey : "",
+    };
+  })
+  .handler(async ({ data }) => {
+    const { bootstrapDeviceAccount } = await import("@/lib/access.server");
+    return bootstrapDeviceAccount(data);
+  });
+
+
