@@ -679,6 +679,7 @@ export function formatTripNote(input: {
   toLabel: string;
   fare: PassengerFareBreakdown;
   userNote?: string;
+  toPoint?: { lat: number; lng: number };
 }) {
   const parts = [
     `الانطلاق: ${input.fromLabel}`,
@@ -688,6 +689,9 @@ export function formatTripNote(input: {
   ];
   if (input.fare.factorsSummary.length > 0) {
     parts.push(`العوامل: ${input.fare.factorsSummary.join(" + ")}`);
+  }
+  if (input.toPoint && Number.isFinite(input.toPoint.lat) && Number.isFinite(input.toPoint.lng)) {
+    parts.push(`إحداثيات الوجهة: ${input.toPoint.lat.toFixed(5)},${input.toPoint.lng.toFixed(5)}`);
   }
   const extra = (input.userNote ?? "").trim();
   if (extra) parts.push(`ملاحظة: ${extra}`);

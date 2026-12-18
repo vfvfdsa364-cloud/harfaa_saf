@@ -359,6 +359,7 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
             toLabel: passengerTrip.toLabel,
             fare: passengerTrip.fare,
             userNote: builtNote,
+            toPoint: passengerTrip.toPoint,
           })
         : isGeneralWorker && workerQuote
           ? formatGeneralWorkerNote({
@@ -383,6 +384,8 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
       tradeId,
       cityId,
       area: isPassenger && passengerTrip ? passengerTrip.toLabel.slice(0, 80) : "",
+      destLat: isPassenger && passengerTrip ? passengerTrip.toPoint.lat : undefined,
+      destLng: isPassenger && passengerTrip ? passengerTrip.toPoint.lng : undefined,
       when,
       note: input.cleanNote,
       phone: input.cleanPhone,

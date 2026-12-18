@@ -7,6 +7,7 @@ import { speakLine } from "@/lib/chime";
 import { telHref } from "@/lib/phone";
 import { billUnit, iqd, meterDue, timedBill } from "@/lib/format";
 import { distanceLabel, kmBetween, validPoint, wazeNav } from "@/lib/geo";
+import { destinationLabel, mapsNav, openRideNav, rideDropoff, ridePickup } from "@/lib/ride-nav";
 import { dealLabel, dealStatusOf } from "@/lib/deal";
 import { distanceFareTrade } from "@/lib/order-status";
 import { HomeReturn, WorkBoard } from "@/components/work-board";
@@ -87,7 +88,9 @@ export function CaptainActivePanel({ job, embedded = false, onDoneNavigate }: { 
 
   const trade = tradeById(job.tradeId || captain?.tradeId || "");
   const when = WHEN_OPTIONS.find((item) => item.id === job.when)?.label ?? "";
-  const house = job.lat != null && job.lng != null ? { lat: job.lat, lng: job.lng } : null;
+  const house = ridePickup(job);
+  const dropoff = rideDropoff(job);
+  const dropLabel = destinationLabel(job.note, job.area);
   const suggested = job.quote ?? trade?.base ?? captain?.price ?? 0;
   const stage = job.stage ?? (job.status === "accepted" ? "confirm" : "confirm");
   const quote = job.quote ?? suggested;
@@ -189,7 +192,7 @@ export function CaptainActivePanel({ job, embedded = false, onDoneNavigate }: { 
           {stage === "go" && !shop && (
             <div className="grid gap-2">
               {!passenger && <p className="text-center text-sm font-bold text-[#146c36]">إلى موقع الزبون، ثم لقد وصلت.</p>}
-              <a href={(() => { const spot = (job.pinned ? validPoint(job.lat, job.lng) : null) ?? validPoint(job.deviceLat, job.deviceLng) ?? validPoint(job.lat, job.lng); return spot ? wazeNav(spot) : "#"; })()} target="_blank" rel="noreferrer" className="flex h-12 items-center justify-center rounded-xl bg-[#146c36] font-bold text-white">
+              <a href={house ? wazeNav(house) : "#"} target="_blank" rel="noreferrer" onClick={(event) => { if (!house) event.preventDefault(); }} className="flex h-12 items-center justify-center rounded-xl bg-[#146c36] font-bold text-white">
                 إلى موقع الزبون عبر ويز
               </a>
               <button
@@ -217,8 +220,7 @@ export function CaptainActivePanel({ job, embedded = false, onDoneNavigate }: { 
                 type="button"
                 onClick={() => {
                   payWorkFee(job.id);
-                  const dest = house ?? cityPoint(job.cityId);
-                  window.open(wazeNav(dest), "_blank", "noopener,noreferrer");
+                  if (dropoff) openRideNav(dropoff);
                 }}
                 className="h-12 rounded-xl bg-[#146c36] font-bold text-white"
               >
@@ -308,10 +310,19 @@ export function CaptainActivePanel({ job, embedded = false, onDoneNavigate }: { 
             </div>
             <p className="mt-2 text-xs text-white/80">الكروة ثابتة حسب المسافة والخوارزمية — لا تتغير مع الوقت.</p>
           </div>
-          <a href={wazeNav(house ?? cityPoint(job.cityId))} target="_blank" rel="noreferrer" className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#146c36] font-bold text-white">
-            <MapPinned className="size-5" />
-            الوجهة
-          </a>
+          {dropoff ? (
+            <button type="button" onClick={() => openRideNav(dropoff)} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#146c36] font-bold text-white">
+              <MapPinned className="size-5" />
+              الوجهة{dropLabel ? ` · ${dropLabel}` : ""}
+            </button>
+          ) : (
+            <p className="rounded-xl bg-white px-3 py-3 text-center text-sm font-bold text-[#9f1d1d]">لا توجد إحداثيات صالحة للوجهة. لن يُفتح مسار عشوائي.</p>
+          )}
+          {dropoff && (
+            <a href={mapsNav(dropoff)} target="_blank" rel="noreferrer" className="flex h-10 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#146c36] ring-1 ring-[#146c36]">
+              خرائط جوجل{dropLabel ? ` · ${dropLabel}` : ""}
+            </a>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => breakDeal(job.id)} className="grid h-16 place-items-center rounded-2xl bg-[#9f1d1d] text-white">
               <Ban className="size-5" />

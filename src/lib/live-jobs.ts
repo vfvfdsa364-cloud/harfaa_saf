@@ -24,6 +24,8 @@ export type LiveJob = {
   receiverPhone?: string;
   lat: number | null;
   lng: number | null;
+  destLat?: number | null;
+  destLng?: number | null;
   deviceLat?: number | null;
   deviceLng?: number | null;
   captainLat?: number | null;
@@ -168,6 +170,8 @@ function asLive(input: unknown): LiveJob {
     receiverPhone: /^07\d{9}$/.test(clip(row.receiverPhone, 16).replace(/\s/g, "")) ? clip(row.receiverPhone, 16).replace(/\s/g, "") : "",
     lat: status === "done" ? null : typeof row.lat === "number" && Number.isFinite(row.lat) ? row.lat : null,
     lng: status === "done" ? null : typeof row.lng === "number" && Number.isFinite(row.lng) ? row.lng : null,
+    destLat: status === "done" ? null : typeof row.destLat === "number" && Number.isFinite(row.destLat) ? row.destLat : null,
+    destLng: status === "done" ? null : typeof row.destLng === "number" && Number.isFinite(row.destLng) ? row.destLng : null,
     deviceLat: status === "done" ? null : typeof row.deviceLat === "number" && Number.isFinite(row.deviceLat) ? row.deviceLat : null,
     deviceLng: status === "done" ? null : typeof row.deviceLng === "number" && Number.isFinite(row.deviceLng) ? row.deviceLng : null,
     captainLat: typeof row.captainLat === "number" && Number.isFinite(row.captainLat) ? row.captainLat : null,
@@ -283,6 +287,8 @@ export function mergeLive(prev: LiveJob, next: LiveJob): LiveJob {
     status,
     lat: closed ? null : fromCaptain ? prev.lat : next.lat ?? prev.lat,
     lng: closed ? null : fromCaptain ? prev.lng : next.lng ?? prev.lng,
+    destLat: closed ? null : fromCaptain ? prev.destLat ?? next.destLat ?? null : next.destLat ?? prev.destLat ?? null,
+    destLng: closed ? null : fromCaptain ? prev.destLng ?? next.destLng ?? null : next.destLng ?? prev.destLng ?? null,
     deviceLat: closed ? null : fromCaptain ? prev.deviceLat ?? null : next.deviceLat ?? prev.deviceLat ?? null,
     deviceLng: closed ? null : fromCaptain ? prev.deviceLng ?? null : next.deviceLng ?? prev.deviceLng ?? null,
     captainLat: fromCaptain ? next.captainLat ?? prev.captainLat : prev.captainLat ?? next.captainLat,
@@ -343,7 +349,7 @@ function visibleJob(job: LiveJob, actorPhone: string, captain: boolean): LiveJob
   if (!captain && rest.note) rest.note = rest.note.replace(/\d{12}/g, "************");
   const closed = job.status === "done" || job.status === "cancelled";
   if (closed) {
-    return { ...rest, phone: "", ownerPhone: "", customerName: "", area: "", note: "", lat: null, lng: null, deviceLat: null, deviceLng: null };
+    return { ...rest, phone: "", ownerPhone: "", customerName: "", area: "", note: "", lat: null, lng: null, destLat: null, destLng: null, deviceLat: null, deviceLng: null };
   }
   if (!captain) return rest;
   const assigned = (job.makerId ?? "").replace(/\s/g, "") === actorPhone && job.status !== "new" && job.status !== "declined";
