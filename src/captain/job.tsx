@@ -61,6 +61,7 @@ export function CaptainActivePanel({ job, embedded = false, onDoneNavigate }: { 
   const pauseWork = useApp((s) => s.pauseWork);
   const payWorkFee = useApp((s) => s.payWorkFee);
   const signalArrival = useApp((s) => s.signalArrival);
+  const sayCue = useApp((s) => s.sayCue);
   const rateCustomer = useApp((s) => s.rateCustomer);
   const [stars, setStars] = useState(0);
   const [bad, setBad] = useState(false);
@@ -192,9 +193,15 @@ export function CaptainActivePanel({ job, embedded = false, onDoneNavigate }: { 
           {stage === "go" && !shop && (
             <div className="grid gap-2">
               {!passenger && <p className="text-center text-sm font-bold text-[#146c36]">إلى موقع الزبون، ثم لقد وصلت.</p>}
-              <a href={house ? wazeNav(house) : "#"} target="_blank" rel="noreferrer" onClick={(event) => { if (!house) event.preventDefault(); }} className="flex h-12 items-center justify-center rounded-xl bg-[#146c36] font-bold text-white">
-                إلى موقع الزبون عبر ويز
-              </a>
+              {passenger ? (
+                <button type="button" onClick={() => { if (house) openRideNav(house); }} className="flex h-12 items-center justify-center rounded-xl bg-[#146c36] font-bold text-white">
+                  إلى موقع الاستلام
+                </button>
+              ) : (
+                <a href={house ? wazeNav(house) : "#"} target="_blank" rel="noreferrer" onClick={(event) => { if (!house) event.preventDefault(); }} className="flex h-12 items-center justify-center rounded-xl bg-[#146c36] font-bold text-white">
+                  إلى موقع الزبون عبر ويز
+                </a>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -215,18 +222,25 @@ export function CaptainActivePanel({ job, embedded = false, onDoneNavigate }: { 
             </div>
           )}
           {stage === "arrived" && !shop && passenger && (
-            <div className="grid gap-2">
+            dropoff ? (
               <button
                 type="button"
                 onClick={() => {
                   payWorkFee(job.id);
-                  if (dropoff) openRideNav(dropoff);
+                  openRideNav(dropoff);
                 }}
                 className="h-12 rounded-xl bg-[#146c36] font-bold text-white"
               >
-                ركب الزبون
+                ركب الزبون · {dropLabel || "الوجهة"}
               </button>
-            </div>
+            ) : (
+              <div className="grid gap-2">
+                <p className="rounded-xl bg-[#fff4e5] px-3 py-3 text-center text-sm font-bold text-[#1c1712]">بانتظار تحديد الوجهة. لن تبدأ الرحلة ولن تُفتح ملاحة عشوائية.</p>
+                <button type="button" onClick={() => sayCue(job.id, "ك:حدّد الوجهة من فضلك")} className="h-12 rounded-xl bg-white font-bold text-[#123a66] ring-1 ring-[#123a66]">
+                  اطلب تحديد الوجهة من الزبون
+                </button>
+              </div>
+            )
           )}
           {(stage === "go" || stage === "arrived") && shop && (
             <ReverseCaptainArrivalPanel

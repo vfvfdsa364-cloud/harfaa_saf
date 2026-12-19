@@ -22,6 +22,7 @@ export type PassengerTripSelection = {
   toPoint: Point;
   toLabel: string;
   fare: PassengerFareBreakdown;
+  later?: boolean;
 };
 
 type Props = {
@@ -85,6 +86,7 @@ export function PassengerFarePanel({ tradeId, cityId, gpsPoint, homePin, onLocat
   const initialPickup = gpsPoint ?? homePin ?? cityPlaces[0]?.point ?? cityPoint(cityId);
 
   const [fromMode, setFromMode] = useState<"gps" | "place">(gpsPoint || homePin ? "gps" : "place");
+  const [destLater, setDestLater] = useState(false);
   const [fromPlaceId, setFromPlaceId] = useState<string>(cityPlaces[0]?.id ?? "");
   const [destCityId, setDestCityId] = useState<string>(cityId);
   const [destQuery, setDestQuery] = useState("");
@@ -179,8 +181,8 @@ export function PassengerFarePanel({ tradeId, cityId, gpsPoint, homePin, onLocat
   const callbackRef = useRef(onTripChange);
   callbackRef.current = onTripChange;
   useEffect(() => {
-    callbackRef.current({ fromPoint, fromLabel, toPoint, toLabel, fare });
-  }, [fromPoint.lat, fromPoint.lng, fromLabel, toPoint.lat, toPoint.lng, toLabel, fare]);
+    callbackRef.current({ fromPoint, fromLabel, toPoint, toLabel, fare, later: destLater });
+  }, [fromPoint.lat, fromPoint.lng, fromLabel, toPoint.lat, toPoint.lng, toLabel, fare, destLater]);
 
   const WeatherIcon =
     fare.weather.condition === "rain"
@@ -269,6 +271,19 @@ export function PassengerFarePanel({ tradeId, cityId, gpsPoint, homePin, onLocat
           </span>
           <button
             type="button"
+            onClick={() => setDestLater((value) => !value)}
+            className={destLater ? "rounded-lg bg-[#123a66] px-2 py-1 text-[11px] font-bold text-white" : "rounded-lg bg-[#e7f1fa] px-2 py-1 text-[11px] font-bold text-[#123a66]"}
+          >
+            {destLater ? "الوجهة بعد الركوب" : "أحدد الوجهة الآن"}
+          </button>
+        </div>
+        {destLater ? (
+          <p className="text-[11px] font-bold leading-5 text-[#123a66]">موقع الانطلاق فقط الآن. الوجهة والكروة تُرسلان بعد الركوب، ولا تُحسب كروة على معلم افتراضي.</p>
+        ) : (
+          <>
+        <div className="flex min-w-0 items-center justify-end">
+          <button
+            type="button"
             onClick={() => setDestMapOpen((v) => !v)}
             className={cn(
               "flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition",
@@ -336,9 +351,13 @@ export function PassengerFarePanel({ tradeId, cityId, gpsPoint, homePin, onLocat
             onMove={(pt) => setCustomDestPoint(pt)}
           />
         )}
+          </>
+        )}
       </div>
 
-      {/* بطاقة نتيجة الخوارزمية */}
+      {destLater ? (
+        <p className="rounded-2xl bg-[#10233d] px-3 py-3 text-xs font-bold leading-5 text-white">الكروة تُحسب لاحقاً من موقع الاستلام إلى الوجهة الحقيقية. لا تُعرض كروة على معلم افتراضي.</p>
+      ) : (
       <div className="min-w-0 rounded-2xl bg-[#10233d] p-3 text-white shadow-sm">
         <div className="flex min-w-0 items-end justify-between gap-2">
           <div className="min-w-0">
@@ -444,6 +463,7 @@ export function PassengerFarePanel({ tradeId, cityId, gpsPoint, homePin, onLocat
           </div>
         )}
       </div>
+      )}
     </section>
   );
 }

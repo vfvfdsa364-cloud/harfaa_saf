@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { askHere, chooseFix, kmBetween, type Point } from "@/lib/geo";
+import { askHere, chooseFix, kmBetween, validPoint, type Point } from "@/lib/geo";
 import { CITIES, TRADES, cityPoint, makerById, sameTrade } from "@/data/catalog";
 import { APP_FEE_RATE, appFeeSplit } from "@/lib/app-admin";
 import { LOW_WALLET_MESSAGE, cashCommission, requestsClosed } from "@/lib/credit";
@@ -20,6 +20,8 @@ import { heartbeat, holdSearch, releaseSearch, setRadar, startSearch } from "@/l
 import { reportFault } from "@/lib/faults";
 import { type PriceBid } from "@/lib/deal";
 import { canFinishStage, distanceFareTrade, normalizeLiveStatus } from "@/lib/order-status";
+import { calculatePassengerFare, formatTripNote } from "@/lib/passenger-fare";
+import { rideDropoff } from "@/lib/ride-nav";
 import type { MatchOfferCard } from "@/lib/match-types";
 import {
   enqueueOfflineLive,
@@ -330,6 +332,7 @@ type Store = {
   confirmYes: (id: string) => void;
   signalArrival: (id: string) => void;
   sayCue: (id: string, cue: string) => void;
+  setRideDestination: (id: string, to: Point, label: string) => void;
   submitFeeRef: (id: string, ref: string) => void;
   markArrived: (id: string) => void;
   pauseWork: (id: string) => void;
@@ -1109,6 +1112,51 @@ export const useApp = create<Store>()(
         const base = job ?? (req ? requestAsJob({ ...req, cue: clean }) : null);
         if (base) shareLive({ ...base, cue: clean, syncedAt });
       },
+      setRideDestination: (id, to, label) => {
+        const point = validPoint(to.lat, to.lng);
+        const name = label.trim().slice(0, 80);
+        if (!point || name.length < 2) return;
+        const req = get().requests.find((item) => item.id === id);
+        const job = get().captainJobs.find((item) => item.id === id || item.requestId === id);
+        const pickup = validPoint(req?.lat ?? job?.lat, req?.lng ?? job?.lng) ?? validPoint(req?.deviceLat ?? job?.deviceLat, req?.deviceLng ?? job?.deviceLng);
+        if (!pickup) {
+          set({ liveError: "موقع الاستلام غير معروف. لا تُحفظ الوجهة بلا نقطة انطلاق." });
+          return;
+        }
+        if (kmBetween(pickup, point) < 0.08) {
+          set({ liveError: "هذه النقطة هي موقع الاستلام، وليست الوجهة." });
+          return;
+        }
+        if ((req?.workAt ?? job?.workAt) && rideDropoff({ destLat: req?.destLat ?? job?.destLat, destLng: req?.destLng ?? job?.destLng, note: req?.note ?? job?.note, area: req?.area ?? job?.area })) {
+          set({ liveError: "الوجهة تثبّتت عند بدء الرحلة." });
+          return;
+        }
+        const tradeId = req?.tradeId || job?.tradeId || "";
+        const cityId = req?.cityId || job?.cityId || "";
+        const fare = calculatePassengerFare({ tradeId, cityId, from: pickup, to: point });
+        const previous = req?.note || job?.note || "";
+        const extra = previous.startsWith("طلب فرعي") ? previous : (previous.match(/ملاحظة:\s*(.+)$/)?.[1] ?? "");
+        const note = formatTripNote({
+          fromLabel: "موقع الاستلام",
+          toLabel: name,
+          fare,
+          userNote: extra,
+          toPoint: point,
+        });
+        const syncedAt = Date.now();
+        const quote = fare.recommended;
+        const patch = { destLat: point.lat, destLng: point.lng, area: name, note, quote, cue: "ز:تم تحديد الوجهة", syncedAt };
+        const requestId = req?.id ?? job?.requestId;
+        if (!requestId) return;
+        const nextReq = req ? { ...req, ...patch } : undefined;
+        const nextJob = job ? { ...job, ...patch } : req ? requestAsJob(nextReq!) : undefined;
+        set({
+          liveError: "",
+          requests: req ? get().requests.map((item) => (item.id === req.id ? nextReq! : item)) : get().requests,
+          captainJobs: nextJob ? get().captainJobs.map((item) => (item.id === nextJob.id || item.requestId === requestId ? { ...item, ...patch } : item)) : get().captainJobs,
+        });
+        if (nextJob) shareLive(nextJob, { id: req?.makerId ?? null, name: req?.makerName ?? null }, req?.phone || nextJob.phone);
+      },
       submitFeeRef: (id, ref) => {
         const job = get().captainJobs.find((item) => item.id === id);
         const clean = ref.replace(/\s/g, "").slice(0, 40);
@@ -1191,6 +1239,10 @@ export const useApp = create<Store>()(
       payWorkFee: (id) => {
         const job = get().captainJobs.find((item) => item.id === id);
         if (!job || job.status !== "accepted" || job.stage === "work") return;
+        if (distanceFareTrade(job.tradeId) && !rideDropoff(job)) {
+          set({ liveError: "بانتظار تحديد الوجهة. لن تبدأ الرحلة بلا وجهة." });
+          return;
+        }
         const quote = job.quote ?? 0;
         const begin = () => {
           const syncedAt = Date.now();
@@ -1717,8 +1769,8 @@ export const useApp = create<Store>()(
                       stage,
                       customerName: closed ? "" : item.customerName,
                       phone: closed ? "" : item.phone,
-                      area: closed ? "" : item.area,
-                      note: closed ? "" : item.note,
+                      area: closed ? "" : (row.destLat ?? null) !== (item.destLat ?? null) || (row.destLng ?? null) !== (item.destLng ?? null) ? row.area || item.area : item.area,
+                      note: closed ? "" : (row.destLat ?? null) !== (item.destLat ?? null) || (row.destLng ?? null) !== (item.destLng ?? null) ? row.note || item.note : item.note,
                       lat: closed ? null : item.lat,
                       lng: closed ? null : item.lng,
                       destLat: closed ? null : row.destLat ?? item.destLat ?? null,
@@ -1808,8 +1860,8 @@ export const useApp = create<Store>()(
               syncedAt: row.updatedAt,
               customerName: closed ? "" : existing.customerName,
               phone: closed ? "" : existing.phone,
-              area: closed ? "" : existing.area,
-              note: closed ? "" : existing.note,
+              area: closed ? "" : (row.destLat ?? null) !== (existing.destLat ?? null) || (row.destLng ?? null) !== (existing.destLng ?? null) ? row.area || existing.area : existing.area,
+              note: closed ? "" : (row.destLat ?? null) !== (existing.destLat ?? null) || (row.destLng ?? null) !== (existing.destLng ?? null) ? row.note || existing.note : existing.note,
               lat: closed ? null : row.lat ?? existing.lat,
               lng: closed ? null : row.lng ?? existing.lng,
               destLat: closed ? null : row.destLat ?? existing.destLat ?? null,

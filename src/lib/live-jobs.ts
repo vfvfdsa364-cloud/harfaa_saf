@@ -5,6 +5,8 @@ import { asDinar, billUnit, meterDue } from "@/lib/format";
 import { stampLife } from "@/lib/order-life";
 import { canFinishStage } from "@/lib/finish-stage";
 import { distanceFareTrade } from "@/lib/order-status";
+import { allowPassengerFareUpdate } from "@/lib/ride-dest";
+import { validPoint } from "@/lib/geo";
 import { TRADES } from "@/data/catalog";
 
 export type LiveJob = {
@@ -257,7 +259,17 @@ export function mergeLive(prev: LiveJob, next: LiveJob): LiveJob {
   }
   const closed = status === "done" || status === "cancelled";
   const locked = prevRank >= STAGE_RANK.indexOf("go") || prev.paidOnline === true;
-  const authoritativeQuote = locked ? prev.quote : next.quote ?? prev.quote;
+  const fareFollowsDestination = allowPassengerFareUpdate({
+    fromCaptain,
+    workAt: prev.workAt,
+    tradeId: prev.tradeId,
+    prevLat: prev.destLat,
+    prevLng: prev.destLng,
+    nextLat: next.destLat,
+    nextLng: next.destLng,
+    nextQuote: next.quote,
+  });
+  const authoritativeQuote = fareFollowsDestination ? Math.round(Number(next.quote)) : locked ? prev.quote : next.quote ?? prev.quote;
   const authoritativeEarned =
     status === "done"
       ? computeAuthoritativeEarned(prev, authoritativeQuote)
@@ -287,8 +299,8 @@ export function mergeLive(prev: LiveJob, next: LiveJob): LiveJob {
     status,
     lat: closed ? null : fromCaptain ? prev.lat : next.lat ?? prev.lat,
     lng: closed ? null : fromCaptain ? prev.lng : next.lng ?? prev.lng,
-    destLat: closed ? null : fromCaptain ? prev.destLat ?? next.destLat ?? null : next.destLat ?? prev.destLat ?? null,
-    destLng: closed ? null : fromCaptain ? prev.destLng ?? next.destLng ?? null : next.destLng ?? prev.destLng ?? null,
+    destLat: closed ? null : prev.workAt && validPoint(prev.destLat, prev.destLng) ? prev.destLat ?? null : fromCaptain ? prev.destLat ?? next.destLat ?? null : next.destLat ?? prev.destLat ?? null,
+    destLng: closed ? null : prev.workAt && validPoint(prev.destLat, prev.destLng) ? prev.destLng ?? null : fromCaptain ? prev.destLng ?? next.destLng ?? null : next.destLng ?? prev.destLng ?? null,
     deviceLat: closed ? null : fromCaptain ? prev.deviceLat ?? null : next.deviceLat ?? prev.deviceLat ?? null,
     deviceLng: closed ? null : fromCaptain ? prev.deviceLng ?? null : next.deviceLng ?? prev.deviceLng ?? null,
     captainLat: fromCaptain ? next.captainLat ?? prev.captainLat : prev.captainLat ?? next.captainLat,

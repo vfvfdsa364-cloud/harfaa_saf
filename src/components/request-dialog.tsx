@@ -12,6 +12,7 @@ import { FormAlert } from "@/components/form-alert";
 import { CaptainMap } from "@/components/captain-map";
 import { cn } from "@/lib/cn";
 import { wazeNav } from "@/lib/geo";
+import { destinationLabel, rideDropoff } from "@/lib/ride-nav";
 import { telHref } from "@/lib/phone";
 import { customerVisits, meetLabel, shopVisit, type MeetWay } from "@/lib/visit";
 import { AppMark } from "@/lib/brand";
@@ -32,8 +33,9 @@ import { reportFault } from "@/lib/faults";
 import { useT } from "@/lib/i18n";
 import { isTimedTrade, TimedTradeBadge } from "@/lib/timed-trade";
 import { ReverseCustomerArrivalCard } from "@/components/reverse-arrival-alert";
+import { DestPick } from "@/components/dest-pick";
 import { PassengerFarePanel, type PassengerTripSelection } from "@/components/passenger-fare-panel";
-import { formatTripNote } from "@/lib/passenger-fare";
+import { calculatePassengerFare, formatTripNote } from "@/lib/passenger-fare";
 import { GeneralWorkerPanel } from "@/components/general-worker-panel";
 import {
   formatGeneralWorkerNote,
@@ -86,6 +88,8 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
   const [step, setStep] = useState<1 | 2>(1);
   const [priceTouched, setPriceTouched] = useState(false);
   const [passengerTrip, setPassengerTrip] = useState<PassengerTripSelection | null>(null);
+  const [subLater, setSubLater] = useState(true);
+  const [subDest, setSubDest] = useState<{ id: string; lat: number; lng: number; name: string } | null>(null);
   const [workerQuote, setWorkerQuote] = useState<GeneralWorkerQuote | null>(null);
   const lastAutoFare = useRef<number | null>(null);
   const drag = useRef<{ y: number; base: number } | null>(null);
@@ -163,6 +167,8 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
     setNote(fromSub ? noteText : "");
     setPrice(String(defaultPrice));
     setPassengerTrip(null);
+    setSubLater(true);
+    setSubDest(null);
     setWorkerQuote(null);
     lastAutoFare.current = null;
     setPicks({});
@@ -260,9 +266,10 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
 
   function handlePassengerTrip(nextTrip: PassengerTripSelection) {
     setPassengerTrip(nextTrip);
-    if (lastAutoFare.current !== nextTrip.fare.recommended) {
-      lastAutoFare.current = nextTrip.fare.recommended;
-      setPrice(String(nextTrip.fare.recommended));
+    const nextFare = nextTrip.later ? 1000 : nextTrip.fare.recommended;
+    if (lastAutoFare.current !== nextFare) {
+      lastAutoFare.current = nextFare;
+      setPrice(String(nextFare));
     }
   }
 
@@ -345,15 +352,53 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
     }
     if (fromSub) {
       const subClean = (note.trim() || `طلب فرعي · ${trade?.name ?? "حرفة"} على الدبوس`).slice(0, 500);
+      if (isPassenger && way !== "shop") {
+        if (subLater) {
+          return {
+            customerName,
+            cleanPhone,
+            cleanNote: `طلب فرعي · الانطلاق: موقع الاستلام · الوجهة: تُحدد بعد الركوب${note.trim() ? ` · ${note.trim()}` : ""}`.slice(0, 490),
+            ask: 1000,
+            host,
+            hostTel,
+          };
+        }
+        if (!subDest) {
+          setError("اختر الوجهة النهائية، أو اضغط «بعد الركوب».");
+          return null;
+        }
+        const from = useApp.getState().subPin ?? cityPoint(cityId);
+        const fare = calculatePassengerFare({ tradeId, cityId, from, to: subDest });
+        return {
+          customerName,
+          cleanPhone,
+          cleanNote: formatTripNote({
+            fromLabel: "موقع الاستلام",
+            toLabel: subDest.name,
+            fare,
+            userNote: subClean,
+            toPoint: subDest,
+          }),
+          ask: fare.recommended,
+          host,
+          hostTel,
+          destLat: subDest.lat,
+          destLng: subDest.lng,
+          destLabel: subDest.name,
+        };
+      }
       return { customerName, cleanPhone, cleanNote: subClean, ask: trade?.base ?? 5000, host, hostTel };
     }
-    const ask = Math.round(Number(price) || activeRecommended);
+    const deferred = Boolean(isPassenger && passengerTrip?.later);
+    const ask = deferred ? 1000 : Math.round(Number(price) || activeRecommended);
     if (ask < 1000) {
       setError("اختر أو اكتب السعر الذي يناسبك (أقل شي ١,٠٠٠ دينار).");
       return null;
     }
     const finalNote =
-      isPassenger && passengerTrip
+      isPassenger && passengerTrip?.later
+        ? [`الانطلاق: ${passengerTrip.fromLabel}`, "الوجهة: تُحدد بعد الركوب", builtNote].filter(Boolean).join(" · ").slice(0, 490)
+        : isPassenger && passengerTrip
         ? formatTripNote({
             fromLabel: passengerTrip.fromLabel,
             toLabel: passengerTrip.toLabel,
@@ -373,19 +418,20 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
   function save(input: NonNullable<ReturnType<typeof fields>>, fallbackPin?: { lat: number; lng: number }) {
     const state = useApp.getState();
     const pin =
-      (isPassenger && passengerTrip
+      (isPassenger && passengerTrip && !passengerTrip.later
         ? passengerTrip.fromPoint
         : pinMode === "home"
           ? state.homePin ?? state.subPin ?? state.here
           : state.here ?? state.homePin) ?? fallbackPin ?? cityPoint(cityId);
+    const chosen = input as { destLat?: number; destLng?: number; destLabel?: string };
     const id = addRequest({
       makerId,
       makerName,
       tradeId,
       cityId,
-      area: isPassenger && passengerTrip ? passengerTrip.toLabel.slice(0, 80) : "",
-      destLat: isPassenger && passengerTrip ? passengerTrip.toPoint.lat : undefined,
-      destLng: isPassenger && passengerTrip ? passengerTrip.toPoint.lng : undefined,
+      area: chosen.destLabel?.slice(0, 80) || (isPassenger && passengerTrip && !passengerTrip.later ? passengerTrip.toLabel.slice(0, 80) : ""),
+      destLat: chosen.destLat ?? (isPassenger && passengerTrip && !passengerTrip.later ? passengerTrip.toPoint.lat : undefined),
+      destLng: chosen.destLng ?? (isPassenger && passengerTrip && !passengerTrip.later ? passengerTrip.toPoint.lng : undefined),
       when,
       note: input.cleanNote,
       phone: input.cleanPhone,
@@ -486,7 +532,7 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
             <div className="min-w-0">
               <Dialog.Title className="text-lg font-bold">{fromSub ? "طلب فرعي على الخريطة" : makerName ? `طلب من ${makerName}` : "طلب مفتوح"}</Dialog.Title>
               <Dialog.Description className="text-sm text-stone">
-                {trade.name} · {way === "shop" ? "الوجهة موقع / محل الكابتن (المسار المعكوس)" : fromSub ? "الوجهة دبوس كرة القدم المحدد على الخريطة" : "الوجهة موقع هاتفك"}، والربط برقمك حتى التقييم
+                {trade.name} · {way === "shop" ? "الوجهة موقع / محل الكابتن (المسار المعكوس)" : fromSub ? "الدبوس موقع الاستلام، والوجهة تُختار وحدها" : "الوجهة موقع هاتفك"}، والربط برقمك حتى التقييم
               </Dialog.Description>
             </div>
             <div className="flex items-center gap-2">
@@ -532,6 +578,23 @@ export function RequestDialog({ open, onOpenChange, tradeId, makerId = null, mak
               )}
               <Field label={t("req.name")} value={name} onChange={setName} placeholder="اسمك" />
               <Field label={t("req.phone")} value={phone} onChange={setPhone} placeholder="07xxxxxxxxx" inputMode="tel" />
+              {isPassenger && way !== "shop" && (
+                <DestPick
+                  cityId={cityId}
+                  later={subLater}
+                  onLater={(value) => {
+                    setSubLater(value);
+                    if (value) setSubDest(null);
+                    setError("");
+                  }}
+                  selectedId={subDest?.id ?? ""}
+                  onSelect={(place) => {
+                    setSubLater(false);
+                    setSubDest({ id: place.id, lat: place.point.lat, lng: place.point.lng, name: place.name });
+                    setError("");
+                  }}
+                />
+              )}
               <FormAlert text={error} />
               <button type="submit" className="h-14 rounded-2xl bg-copper text-base font-bold text-on-copper">
                 أرسل الطلب
@@ -1251,6 +1314,36 @@ function PricePick({
   );
 }
 
+function RideDestination({ jobId, cityId, startedAt }: { jobId: string; cityId: string; startedAt?: number }) {
+  const req = useApp((s) => s.requests.find((item) => item.id === jobId));
+  const [placeId, setPlaceId] = useState("");
+  if (!req || !distanceFareTrade(req.tradeId)) return null;
+  const drop = rideDropoff(req);
+  const label = destinationLabel(req.note, req.area);
+  if (startedAt && drop) {
+    return <p className="rounded-xl bg-white px-3 py-2 text-start text-sm font-bold text-[#146c36]">الوجهة: {label || "محددة"}</p>;
+  }
+  return (
+    <div className="grid gap-2">
+      {!drop && <p className="rounded-xl bg-[#fff4e5] px-3 py-2 text-start text-sm font-bold text-[#1c1712]">بانتظار تحديد الوجهة. موقع الاستلام ليس الوجهة، ولن تُفتح ملاحة عشوائية.</p>}
+      {drop && (
+        <p className="text-start text-sm font-bold text-[#146c36]">
+          الوجهة الحالية: {label || "محددة"} · {iqd(req.quote ?? 0)}
+        </p>
+      )}
+      {req.cue?.includes("حدّد الوجهة") && <p className="text-start text-xs font-bold text-[#9f1d1d]">الكابتن يطلب الوجهة الآن.</p>}
+      <DestPick
+        cityId={cityId}
+        selectedId={placeId}
+        onSelect={(place) => {
+          setPlaceId(place.id);
+          useApp.getState().setRideDestination(jobId, place.point, place.name);
+        }}
+      />
+    </div>
+  );
+}
+
 function Ride({
   name,
   car,
@@ -1304,6 +1397,7 @@ function Ride({
   return (
     <div className="grid gap-3">
       <LiveTrack tradeId={tradeId} status={status} stage={stage} captain={captain} place={place} updatedAt={syncedAt} />
+      {distanceFareTrade(tradeId) && <RideDestination jobId={jobId} cityId={cityId} startedAt={startedAt} />}
       {isShop && (stage === "go" || (stage === "arrived" && !startedAt)) && (
         <ReverseCustomerArrivalCard orderId={jobId} stage={stage} workAt={startedAt} />
       )}
