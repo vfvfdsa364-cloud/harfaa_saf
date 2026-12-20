@@ -5,7 +5,7 @@ import { Shell } from "@/components/shell";
 import { captainDeviceKey, deviceKey } from "@/lib/device-key";
 import { iqd } from "@/lib/format";
 import { readReceiptProof } from "@/lib/live-jobs";
-import { downloadReceipt, methodLabel, receiptRows, receiptWhen } from "@/lib/receipt";
+import { downloadReceipt, methodLabel, receiptFace, receiptRows, receiptWhen } from "@/lib/receipt";
 import { useApp, type Payment } from "@/lib/store";
 
 export const Route = createFileRoute("/receipt/$id")({
@@ -82,7 +82,10 @@ function ReceiptPage() {
     pickupLng: firstPoint(pay.pickupLng, job?.pickupLng, job?.lng, proof?.pickupLng),
     destLat: firstPoint(pay.destLat, job?.destSnapLat, job?.destLat, proof?.destLat),
     destLng: firstPoint(pay.destLng, job?.destSnapLng, job?.destLng, proof?.destLng),
+    meet: pay.meet ?? job?.meet,
   };
+  const face = receiptFace(shown);
+  const bar = face.accent === "ride" ? "bg-[#123a66]" : face.accent === "haul" ? "bg-[#10233d]" : face.accent === "deliver" ? "bg-copper" : "bg-[#146c36]";
 
   return (
     <Shell>
@@ -105,10 +108,12 @@ function ReceiptPage() {
         </button>
       </div>
       <article className="receipt mx-auto max-w-lg rounded-3xl bg-paper p-5 ring-1 ring-line">
+        <div className={`mb-4 h-2 rounded-full ${bar}`} />
         <p className="text-xs font-semibold tracking-[0.16em] text-copper" dir="ltr">
           حرفة
         </p>
-        <h1 className="mt-1 text-2xl font-bold">وصل دفع</h1>
+        <h1 className="mt-1 text-2xl font-bold">{face.title}</h1>
+        <p className="mt-1 text-sm font-semibold text-ink">{face.system}</p>
         <p className="text-sm text-stone">{receiptWhen(shown.createdAt)}</p>
         <dl className="mt-4 divide-y divide-line">
           {receiptRows(shown).map(([label, value]) => (

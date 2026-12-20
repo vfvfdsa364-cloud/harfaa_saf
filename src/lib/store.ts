@@ -279,6 +279,7 @@ export type Payment = {
   feeAccount: string;
   feeDeducted: boolean;
   requestId?: string;
+  meet?: MeetWay;
 };
 
 type Store = {
@@ -1279,7 +1280,7 @@ export const useApp = create<Store>()(
                 makerId: captain?.phone ?? job.id,
                 makerName: captain?.name ?? "كابتن",
                 makerPhone: captain?.phone ?? "",
-                tradeName: job.tradeId,
+                tradeName: TRADES.find((item) => item.id === job.tradeId)?.name ?? job.tradeId,
                 cityName: city?.name ?? "",
                 area: job.area,
                 customerName: job.customerName,
@@ -1300,6 +1301,7 @@ export const useApp = create<Store>()(
                 feeAccount: "",
                 feeDeducted: false,
                 requestId: job.requestId,
+                meet: job.meet,
               },
               ...get().payments,
             ],
