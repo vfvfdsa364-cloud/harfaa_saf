@@ -137,6 +137,12 @@ export type CaptainJob = {
   meet?: MeetWay;
   syncedAt?: number;
   serverAt?: number;
+  customerCode?: string;
+  receiptName?: string;
+  pickupLat?: number | null;
+  pickupLng?: number | null;
+  destSnapLat?: number | null;
+  destSnapLng?: number | null;
 };
 
 export type JobRequest = {
@@ -257,6 +263,11 @@ export type Payment = {
   area: string;
   customerName: string;
   customerPhone: string;
+  customerCode?: string;
+  pickupLat?: number | null;
+  pickupLng?: number | null;
+  destLat?: number | null;
+  destLng?: number | null;
   amount: number;
   method: PayMethod;
   reference: string;
@@ -493,6 +504,12 @@ function shareLive(job: CaptainJob, maker?: { id: string | null; name: string | 
     cityId: job.cityId,
     phone: job.phone,
     ownerPhone: kept,
+    customerCode: job.customerCode || "",
+    receiptName: job.receiptName || "",
+    pickupLat: job.pickupLat ?? null,
+    pickupLng: job.pickupLng ?? null,
+    destSnapLat: job.destSnapLat ?? null,
+    destSnapLng: job.destSnapLng ?? null,
     customerName: job.customerName,
     area: job.area,
     when: job.when,
@@ -1244,12 +1261,12 @@ export const useApp = create<Store>()(
           return;
         }
         const quote = job.quote ?? 0;
-        const begin = () => {
+        const begin = (customerCode = "") => {
           const syncedAt = Date.now();
           const workAt = syncedAt;
           const unit = TRADES.find((item) => item.id === job.tradeId)?.unit ?? "";
           const byTime = job.byTime === false ? false : /ساعة|يوم/.test(unit) && get().captain?.byTime !== false;
-          const next = { ...job, stage: "work" as const, entry: true, workAt, quote, byTime, pausedAt: null, pausedMs: job.pausedMs ?? 0, syncedAt };
+          const next = { ...job, stage: "work" as const, entry: true, workAt, quote, byTime, pausedAt: null, pausedMs: job.pausedMs ?? 0, syncedAt, customerCode: job.customerCode || customerCode };
           const captain = get().captain;
           const city = CITIES.find((item) => item.id === job.cityId);
           const payId = `DJIQ-${Date.now().toString(36).toUpperCase()}`;
@@ -1266,7 +1283,12 @@ export const useApp = create<Store>()(
                 cityName: city?.name ?? "",
                 area: job.area,
                 customerName: job.customerName,
-                customerPhone: job.phone,
+                customerPhone: "",
+                customerCode: job.customerCode || customerCode,
+                pickupLat: job.lat,
+                pickupLng: job.lng,
+                destLat: job.destLat ?? null,
+                destLng: job.destLng ?? null,
                 amount: quote,
                 method: get().trialOpen === false ? "cash" : "trial",
                 reference: get().trialOpen === false ? payId : "تجربة",
@@ -1294,7 +1316,7 @@ export const useApp = create<Store>()(
           .then(({ captainDeviceKey }) => captainDeviceKey(captain.phone).catch(() => deviceKey("captain")))
           .then((key) => holdCredit({ data: { id: job.requestId, phone: captain.phone, tradeId: job.tradeId, quote, deviceKey: key } }))
           .then((row) => {
-            begin();
+            begin(String(row.customerCode || ""));
             const current = get().captain;
             set({
               liveError: "",
@@ -1325,6 +1347,8 @@ export const useApp = create<Store>()(
         const freeVisit = Boolean(captain && customerVisits(job.tradeId) && visits < FREE_GUEST_VISITS);
         const commission = freeVisit ? 0 : cashCommission(earned);
         const ownerPhone = job.phone;
+        const pickupPoint = validPoint(job.lat, job.lng);
+        const dropPoint = validPoint(job.destLat ?? null, job.destLng ?? null);
         const next = {
           ...job,
           status: "done" as const,
@@ -1338,6 +1362,12 @@ export const useApp = create<Store>()(
           note: "",
           lat: null,
           lng: null,
+          customerCode: job.customerCode || "",
+          receiptName: job.receiptName || job.customerName || "",
+          pickupLat: job.pickupLat ?? pickupPoint?.lat ?? null,
+          pickupLng: job.pickupLng ?? pickupPoint?.lng ?? null,
+          destSnapLat: job.destSnapLat ?? dropPoint?.lat ?? null,
+          destSnapLng: job.destSnapLng ?? dropPoint?.lng ?? null,
           syncedAt,
         };
         set({
@@ -1352,8 +1382,13 @@ export const useApp = create<Store>()(
             pay.requestId === job.requestId
               ? {
                   ...pay,
-                  customerName: "",
+                  customerName: job.customerName || pay.customerName,
                   customerPhone: "",
+                  customerCode: job.customerCode || pay.customerCode || "",
+                  pickupLat: job.pickupLat ?? job.lat ?? pay.pickupLat ?? null,
+                  pickupLng: job.pickupLng ?? job.lng ?? pay.pickupLng ?? null,
+                  destLat: job.destSnapLat ?? job.destLat ?? pay.destLat ?? null,
+                  destLng: job.destSnapLng ?? job.destLng ?? pay.destLng ?? null,
                   fee: commission,
                   feeRate: 10,
                   captainNet: Math.max(0, earned - commission),
@@ -1866,6 +1901,11 @@ export const useApp = create<Store>()(
               lng: closed ? null : row.lng ?? existing.lng,
               destLat: closed ? null : row.destLat ?? existing.destLat ?? null,
               destLng: closed ? null : row.destLng ?? existing.destLng ?? null,
+              pickupLat: row.pickupLat ?? existing.pickupLat ?? (closed ? existing.lat : null),
+              pickupLng: row.pickupLng ?? existing.pickupLng ?? (closed ? existing.lng : null),
+              destSnapLat: row.destSnapLat ?? existing.destSnapLat ?? (closed ? existing.destLat : null),
+              destSnapLng: row.destSnapLng ?? existing.destSnapLng ?? (closed ? existing.destLng : null),
+              receiptName: row.receiptName || existing.receiptName || (closed ? existing.customerName || "" : ""),
               pinned: Boolean(row.pinned) || existing.pinned,
               receiverName: row.receiverName || existing.receiverName || "",
               receiverPhone: row.receiverPhone || existing.receiverPhone || "",
@@ -1874,6 +1914,7 @@ export const useApp = create<Store>()(
               captainLat: closed ? null : row.captainLat ?? existing.captainLat,
               captainLng: closed ? null : row.captainLng ?? existing.captainLng,
               meet: meetOf(row.meet) ?? existing.meet,
+              customerCode: row.customerCode || existing.customerCode || "",
               serverAt: row.updatedAt,
             };
             const freshRating =
@@ -1918,6 +1959,7 @@ export const useApp = create<Store>()(
               (next.closing != null && Boolean(next.closing) !== Boolean(existing.closing)) ||
               (next.customerEnd != null && Boolean(next.customerEnd) !== Boolean(existing.customerEnd)) ||
               (next.disputeState || "") !== (existing.disputeState || "") ||
+              (next.customerCode || "") !== (existing.customerCode || "") ||
               freshRating
             ) {
               jobs = jobs.map((item) => (item.requestId === row.id ? next : item));
@@ -1971,6 +2013,7 @@ export const useApp = create<Store>()(
               cue: row.cue,
               syncedAt: row.updatedAt,
               serverAt: row.updatedAt,
+              customerCode: row.customerCode || "",
               life: row.life,
               finishedAt: row.finishedAt ?? null,
               finishedBy: row.finishedBy || "",

@@ -70,6 +70,12 @@ export type LiveJob = {
   confirmedAt?: number | null;
   confirmedBy?: string;
   ownerPhone?: string;
+  customerCode?: string;
+  receiptName?: string;
+  pickupLat?: number | null;
+  pickupLng?: number | null;
+  destSnapLat?: number | null;
+  destSnapLng?: number | null;
   createdAt: number;
   updatedAt: number;
 };
@@ -125,6 +131,12 @@ function asLive(input: unknown): LiveJob {
     cityId: clip(row.cityId, 40),
     phone,
     ownerPhone,
+    customerCode: /^(CAP|CUS)-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(clip(row.customerCode, 12)) ? clip(row.customerCode, 12) : "",
+    receiptName: plain(row.receiptName, 80),
+    pickupLat: validPoint(row.pickupLat, row.pickupLng)?.lat ?? null,
+    pickupLng: validPoint(row.pickupLat, row.pickupLng)?.lng ?? null,
+    destSnapLat: validPoint(row.destSnapLat, row.destSnapLng)?.lat ?? null,
+    destSnapLng: validPoint(row.destSnapLat, row.destSnapLng)?.lng ?? null,
     customerName: status === "done" ? "" : plain(row.customerName, 80),
     makerName: plain(row.makerName, 80) || null,
     makerId: /^07\d{9}$/.test(clip(row.makerId, 16)) ? clip(row.makerId, 16) : null,
@@ -212,6 +224,25 @@ function computeAuthoritativeEarned(prev: LiveJob, quote: number | null, now = D
   const unit = billUnit(rawUnit, prev.byTime);
   const pausedMs = Math.max(0, Math.round(Number(prev.pausedMs) || 0));
   return meterDue(safeQuote, unit, prev.workAt, prev.finishedAt || now, pausedMs, 0, prev.cityId).money;
+}
+
+function receiptMemory(prev: LiveJob, next: LiveJob, closed: boolean) {
+  const pickup =
+    validPoint(prev.pickupLat, prev.pickupLng) ??
+    (closed ? validPoint(prev.lat, prev.lng) ?? validPoint(next.pickupLat, next.pickupLng) : null);
+  const drop =
+    validPoint(prev.destSnapLat, prev.destSnapLng) ??
+    (closed
+      ? validPoint(prev.destLat, prev.destLng) ?? validPoint(next.destSnapLat, next.destSnapLng) ?? validPoint(next.destLat, next.destLng)
+      : null);
+  return {
+    customerCode: prev.customerCode || next.customerCode || "",
+    receiptName: prev.receiptName || (closed ? prev.customerName || next.receiptName || "" : ""),
+    pickupLat: pickup?.lat ?? null,
+    pickupLng: pickup?.lng ?? null,
+    destSnapLat: drop?.lat ?? null,
+    destSnapLng: drop?.lng ?? null,
+  };
 }
 
 export function mergeLive(prev: LiveJob, next: LiveJob): LiveJob {
@@ -335,6 +366,7 @@ export function mergeLive(prev: LiveJob, next: LiveJob): LiveJob {
     phone: closed ? "" : prev.phone || next.phone,
     ownerPhone: closed ? prev.ownerPhone || next.ownerPhone || prev.phone || next.phone : prev.ownerPhone || next.ownerPhone,
     customerName: closed ? "" : next.customerName || prev.customerName,
+    ...receiptMemory(prev, next, closed),
     area: closed ? "" : next.area || prev.area,
     note: closed ? "" : next.note || prev.note,
     pinned: Boolean(prev.pinned || next.pinned),
@@ -361,7 +393,26 @@ function visibleJob(job: LiveJob, actorPhone: string, captain: boolean): LiveJob
   if (!captain && rest.note) rest.note = rest.note.replace(/\d{12}/g, "************");
   const closed = job.status === "done" || job.status === "cancelled";
   if (closed) {
-    return { ...rest, phone: "", ownerPhone: "", customerName: "", area: "", note: "", lat: null, lng: null, destLat: null, destLng: null, deviceLat: null, deviceLng: null };
+    return {
+      ...rest,
+      phone: "",
+      ownerPhone: "",
+      customerName: "",
+      receiptName: "",
+      customerCode: "",
+      area: "",
+      note: "",
+      lat: null,
+      lng: null,
+      destLat: null,
+      destLng: null,
+      pickupLat: null,
+      pickupLng: null,
+      destSnapLat: null,
+      destSnapLng: null,
+      deviceLat: null,
+      deviceLng: null,
+    };
   }
   if (!captain) return rest;
   const assigned = (job.makerId ?? "").replace(/\s/g, "") === actorPhone && job.status !== "new" && job.status !== "declined";
@@ -438,6 +489,16 @@ export const pushLiveJob = createServerFn({ method: "POST" })
           },
     );
     row.updatedAt = Date.now();
+    const customerPhone = String(row.ownerPhone || prev?.ownerPhone || prev?.phone || "").replace(/\s/g, "");
+    if (/^07\d{9}$/.test(customerPhone)) {
+      try {
+        const { ensurePersonCode } = await import("@/lib/identity-dossier.server");
+        const code = await ensurePersonCode(sql, customerPhone, "customer");
+        if (code) row.customerCode = code;
+      } catch {
+        /* الوصل يبقى بلا رمز إن تعذر قراءة الهوية */
+      }
+    }
     const { assertCanUse } = await import("@/lib/bans.server");
     await assertCanUse(sql, row.phone, row.ownerPhone ?? "");
     const { chargeJob } = await import("@/lib/wallet");
@@ -549,6 +610,65 @@ export const pushLiveJob = createServerFn({ method: "POST" })
       void import("@/lib/match-desk.server").then((mod) => mod.relinkByPhones(row.id)).catch(() => undefined);
     }
     return { ok: true as const };
+  });
+
+export const readReceiptProof = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const row = (input ?? {}) as { id?: string; deviceKey?: string };
+    const id = String(row.id ?? "").slice(0, 40);
+    const deviceKey = String(row.deviceKey ?? "");
+    if (!/^r[a-z0-9]{4,24}$/i.test(id)) throw new Error("الوصل غير مربوط بطلب.");
+    if (!/^[A-Za-z0-9_-]{43,128}$/.test(deviceKey)) throw new Error("تعذر تثبيت هذا الجهاز.");
+    return { id, deviceKey };
+  })
+  .handler(async ({ data }) => {
+    const { requireActor } = await import("@/lib/access.server");
+    const actor = await requireActor(data.deviceKey);
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const rows = await sql<{ owner_phone: string | null; payload: string; accepted_captain: string | null }>`
+      select owner_phone, payload, accepted_captain from live_jobs where id = ${data.id} limit 1
+    `.catch(() => [] as { owner_phone: string | null; payload: string; accepted_captain: string | null }[]);
+    const row = rows[0];
+    if (!row) return { proof: null };
+    let payload: LiveJob = {} as LiveJob;
+    try {
+      payload = JSON.parse(row.payload) as LiveJob;
+    } catch {
+      payload = {} as LiveJob;
+    }
+    const owner = String(row.owner_phone || payload.ownerPhone || "").replace(/\s/g, "");
+    const captain = String(payload.makerId || row.accepted_captain || "").replace(/\s/g, "");
+    if (actor.phone !== owner && actor.phone !== captain && actor.role !== "owner") {
+      throw new Error("هذا الوصل لصاحب الرحلة فقط.");
+    }
+    let customerCode = String(payload.customerCode || "");
+    if (!/^(CAP|CUS)-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(customerCode) && /^07\d{9}$/.test(owner)) {
+      try {
+        const { ensurePersonCode } = await import("@/lib/identity-dossier.server");
+        customerCode = await ensurePersonCode(sql, owner, "customer");
+      } catch {
+        customerCode = "";
+      }
+    }
+    let customerName = String(payload.receiptName || "").trim();
+    if (!customerName && payload.status !== "done" && payload.status !== "cancelled") customerName = String(payload.customerName || "").trim();
+    if (!customerName && /^07\d{9}$/.test(owner)) {
+      const members = await sql<{ name: string | null }>`select name from members where phone = ${owner} and trashed_at is null limit 1`.catch(() => [] as { name: string | null }[]);
+      customerName = String(members[0]?.name || "").trim();
+    }
+    const pickup = validPoint(payload.pickupLat ?? payload.lat, payload.pickupLng ?? payload.lng);
+    const drop = validPoint(payload.destSnapLat ?? payload.destLat, payload.destSnapLng ?? payload.destLng);
+    return {
+      proof: {
+        customerName: customerName.slice(0, 80),
+        customerCode: /^(CAP|CUS)-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(customerCode) ? customerCode : "",
+        pickupLat: pickup?.lat ?? null,
+        pickupLng: pickup?.lng ?? null,
+        destLat: drop?.lat ?? null,
+        destLng: drop?.lng ?? null,
+      },
+    };
   });
 
 export const pulseLive = createServerFn({ method: "POST" })

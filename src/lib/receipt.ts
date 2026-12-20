@@ -21,13 +21,20 @@ export function paymentSplit(pay: Payment) {
   return { feeRate, fee, captainNet };
 }
 
+function coord(lat?: number | null, lng?: number | null) {
+  if (typeof lat !== "number" || typeof lng !== "number" || !Number.isFinite(lat) || !Number.isFinite(lng)) return "—";
+  return `${lat.toFixed(5)}، ${lng.toFixed(5)}`;
+}
+
 export function receiptRows(pay: Payment) {
   const split = paymentSplit(pay);
   return [
     ["رقم الوصل", pay.id],
     ["التاريخ", receiptWhen(pay.createdAt)],
-    ["الزبون", pay.customerName],
-    ["هاتف الزبون", pay.customerPhone],
+    ["الزبون", pay.customerName.trim() || "—"],
+    ["الرمز التعريفي", pay.customerCode?.trim() || "—"],
+    ["نقطة الانطلاق", coord(pay.pickupLat, pay.pickupLng)],
+    ["نقطة الوصول", coord(pay.destLat, pay.destLng)],
     ["الكابتن", pay.makerName],
     ["هاتف الحرفي", pay.makerPhone],
     ["الحرفة", pay.tradeName],

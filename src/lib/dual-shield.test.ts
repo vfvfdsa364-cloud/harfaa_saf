@@ -125,10 +125,27 @@ test("3. Server mergeLive and online wallet payment prevent quote/earned/status/
   assert.equal(forgedDoneByCaptain.status, "accepted");
 
   // 3d. Ride/distance-fare order (car-taxi / kia-cargo) CAN be ended by captain from accepted/work stage
-  const prevRide = makeBaseJob({ tradeId: "car-taxi", stage: "work", quote: 15000, status: "accepted", workAt: 1700000100000 });
-  const rideDone = mergeLive(prevRide, { ...prevRide, status: "done", touch: "captain" });
+  const prevRide = makeBaseJob({
+    tradeId: "car-taxi",
+    stage: "work",
+    quote: 15000,
+    status: "accepted",
+    workAt: 1700000100000,
+    destLat: 33.262,
+    destLng: 44.234,
+  });
+  const rideDone = mergeLive(prevRide, { ...prevRide, status: "done", touch: "captain", customerName: "", phone: "", lat: null, lng: null, destLat: null, destLng: null });
   assert.equal(rideDone.status, "done");
   assert.equal(rideDone.earned, 15000);
+  assert.equal(rideDone.customerName, "");
+  assert.equal(rideDone.phone, "");
+  assert.equal(rideDone.receiptName, "علي كريم");
+  assert.equal(rideDone.pickupLat, 33.3152);
+  assert.equal(rideDone.pickupLng, 44.3661);
+  assert.equal(rideDone.destSnapLat, 33.262);
+  assert.equal(rideDone.destSnapLng, 44.234);
+  assert.equal(rideDone.lat, null);
+  assert.equal(rideDone.destLat, null);
 
   // 3e. Client cannot jump straight from 'confirm' to 'done'
   const unstarted = makeBaseJob({ stage: "confirm", status: "new", quote: 25000 });

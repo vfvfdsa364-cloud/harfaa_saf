@@ -500,10 +500,33 @@ export const holdCredit = createServerFn({ method: "POST" })
     const actor = await ownWallet(data.phone, data.deviceKey);
     const { withTransaction, getSql } = await import("@/lib/db");
     const probe = await getSql();
+    let customerCode = "";
+    try {
+      const jobs = await probe<{ owner_phone: string | null; payload: string }>`
+        select owner_phone, payload from live_jobs where id = ${data.id} limit 1
+      `.catch(() => [] as { owner_phone: string | null; payload: string }[]);
+      let owner = String(jobs[0]?.owner_phone || "").replace(/\s/g, "");
+      if (jobs[0]?.payload) {
+        try {
+          const payload = JSON.parse(jobs[0].payload) as { ownerPhone?: string; phone?: string; customerCode?: string };
+          if (!/^07\d{9}$/.test(owner)) owner = String(payload.ownerPhone || payload.phone || "").replace(/\s/g, "");
+          const saved = String(payload.customerCode || "");
+          if (/^(CAP|CUS)-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(saved)) customerCode = saved;
+        } catch {
+          /* الحمولة التالفة لا تمنع حجز الرصيد */
+        }
+      }
+      if (!customerCode && /^07\d{9}$/.test(owner)) {
+        const { ensurePersonCode } = await import("@/lib/identity-dossier.server");
+        customerCode = await ensurePersonCode(probe, owner, "customer");
+      }
+    } catch {
+      customerCode = "";
+    }
     const open = await trialOpen(probe);
     if (open) {
       const rows = await probe<{ balance: number; pending: number }>`select balance, pending from captain_wallet where phone = ${actor.phone}`;
-      return { trial: true, held: true, balance: Number(rows[0]?.balance ?? 0), pending: Number(rows[0]?.pending ?? 0) };
+      return { trial: true, held: true, balance: Number(rows[0]?.balance ?? 0), pending: Number(rows[0]?.pending ?? 0), customerCode };
     }
     return withTransaction(async (sql) => {
       const existing = await sql<{ accepted_captain?: string; payload: string }>`
@@ -524,7 +547,7 @@ export const holdCredit = createServerFn({ method: "POST" })
       }
       await chargeJob(sql, { ...data, phone: actor.phone, stage: "work", status: "accepted" }, "", "", actor.phone);
       const rows = await sql<{ balance: number; pending: number }>`select balance, pending from captain_wallet where phone = ${actor.phone}`;
-      return { trial: false, held: true, balance: Number(rows[0]?.balance ?? 0), pending: Number(rows[0]?.pending ?? 0) };
+      return { trial: false, held: true, balance: Number(rows[0]?.balance ?? 0), pending: Number(rows[0]?.pending ?? 0), customerCode };
     });
   });
 
