@@ -24,6 +24,7 @@ test("normalizeSeoPath and canonicalUrl produce clean self-referencing URLs with
   assert.equal(canonicalUrl("/privacy"), "https://www.harfaa.com/privacy");
   assert.equal(canonicalUrl("/terms"), "https://www.harfaa.com/terms");
   assert.equal(canonicalUrl("/refund"), "https://www.harfaa.com/refund");
+  assert.equal(canonicalUrl("/delete"), "https://www.harfaa.com/delete");
 
   // Every public page must have its own distinct canonical URL (never one shared canonical).
   const canonicals = PUBLIC_INDEXABLE_PATHS.map((path) => seoMetaForPath(path).canonical);
@@ -144,7 +145,7 @@ test("public/sitemap.xml and public/robots.txt match the exact canonical public 
   assert.match(robots, /^Disallow: \/pay\/$/m);
   assert.match(robots, /^Sitemap: https:\/\/www\.harfaa\.com\/sitemap\.xml$/m);
   // Public pages must never be disallowed
-  assert.doesNotMatch(robots, /^Disallow: \/(captain|privacy|terms|refund)\b/m);
+  assert.doesNotMatch(robots, /^Disallow: \/(captain|privacy|terms|refund|delete)\b/m);
 });
 
 test("server/middleware/shield.ts and src/routes/__root.tsx wire 301 canonical redirects and per-page robots/canonical cleanly", () => {

@@ -1048,7 +1048,18 @@ export const listDeleteRequests = createServerFn({ method: "GET" })
     await sql`alter table privacy_requests add column if not exists held_reason text not null default ''`;
     await sql`alter table privacy_requests add column if not exists finished_at bigint not null default 0`;
     await sql`alter table privacy_requests add column if not exists retained text not null default ''`;
-    await sql`alter table members add column if not exists user_code text`.catch(() => undefined);
+    await sql`alter table privacy_requests add column if not exists finished_by text not null default ''`;
+    await sql`alter table privacy_requests add column if not exists code_hash text not null default ''`;
+    await sql`alter table privacy_requests add column if not exists code_expires bigint not null default 0`;
+    await sql`alter table privacy_requests add column if not exists code_attempts int not null default 0`;
+    await sql`alter table privacy_requests add column if not exists code_used_at bigint not null default 0`;
+    await sql`alter table members add column if not exists user_code text`;
+    const now = Date.now();
+    await sql`
+      update privacy_requests
+      set status = 'expired'
+      where kind = 'delete' and status = 'coded' and code_expires > 0 and code_expires < ${now} and finished_at = 0
+    `;
     const rows = await sql<{
       id: number;
       phone: string;
@@ -1062,16 +1073,21 @@ export const listDeleteRequests = createServerFn({ method: "GET" })
       status: string | null;
       held_reason: string | null;
       finished_at: number | null;
+      finished_by: string | null;
       retained: string | null;
       member_code: string | null;
+      code_expires: number | null;
+      code_attempts: number | null;
     }>`
       select r.id, r.phone, r.note, r.created_at, r.who, r.scope, r.user_code, r.status,
-             r.held_reason, r.finished_at, r.retained, m.name, m.role, m.user_code as member_code
+             r.held_reason, r.finished_at, r.finished_by, r.retained, r.code_expires, r.code_attempts,
+             m.name, m.role, m.user_code as member_code
       from privacy_requests r
       left join members m on m.phone = r.phone
-      where r.kind = 'delete' and r.status in ('asked', 'held', 'done', 'rejected')
-      order by case when r.status in ('asked', 'held') then 0 else 1 end, r.created_at desc
-      limit 40
+      where r.kind = 'delete'
+        and r.status in ('asked', 'held', 'coded', 'expired', 'user_deleted', 'team_deleted', 'done', 'rejected')
+      order by case when r.status in ('asked', 'held', 'coded', 'expired') then 0 else 1 end, r.created_at desc
+      limit 80
     `;
     return rows.map((row) => ({
       id: Number(row.id),
@@ -1084,7 +1100,10 @@ export const listDeleteRequests = createServerFn({ method: "GET" })
       status: row.status || "asked",
       heldReason: row.held_reason || "",
       finishedAt: Number(row.finished_at || 0),
+      finishedBy: row.finished_by || "",
       retained: row.retained || "",
+      codeExpires: Number(row.code_expires || 0),
+      attempts: Number(row.code_attempts || 0),
       createdAt: Number(row.created_at),
     }));
   });
@@ -1174,6 +1193,93 @@ export const decideDeleteRequest = createServerFn({ method: "POST" })
       values (${data.id}, ${row.user_code || ""}, ${scope === "account" ? "purged-profile" : `purged-${scope}`}, ${"owner"}, ${now})
     `;
     return { ok: true as const, removed: true as const, held: false as const, reason: kept };
+  });
+
+const DELETE_CODE_MS = 15 * 60 * 1000;
+
+export const issueDeleteCode = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const id = Number((input as { id?: number } | null)?.id);
+    if (!Number.isInteger(id) || id < 1) throw new Error("الطلب غير صالح");
+    return { id };
+  })
+  .handler(async ({ data }) => {
+    const sql = await openOwner("issueDeleteCode");
+    await sql`alter table privacy_requests add column if not exists finished_by text not null default ''`;
+    await sql`alter table privacy_requests add column if not exists code_hash text not null default ''`;
+    await sql`alter table privacy_requests add column if not exists code_expires bigint not null default 0`;
+    await sql`alter table privacy_requests add column if not exists code_attempts int not null default 0`;
+    await sql`alter table privacy_requests add column if not exists code_used_at bigint not null default 0`;
+    const { randomInt, createHash } = await import("node:crypto");
+    const rows = await sql<{ id: number; phone: string; status: string; user_code: string; finished_at: number }>`
+      select id, phone, status, user_code, finished_at from privacy_requests where id = ${data.id} and kind = 'delete' limit 1
+    `;
+    const row = rows[0];
+    if (!row || Number(row.finished_at) > 0 || !["asked", "coded", "expired", "held"].includes(row.status)) {
+      throw new Error("الاستمارة لم تعد مفتوحة.");
+    }
+    const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
+    const now = Date.now();
+    const expires = now + DELETE_CODE_MS;
+    const hash = createHash("sha256").update(code).digest("hex");
+    const locked = await sql<{ id: number }>`
+      update privacy_requests
+      set status = 'coded', code_hash = ${hash}, code_expires = ${expires}, code_attempts = 0, code_used_at = 0
+      where id = ${data.id} and finished_at = 0 and status in ('asked', 'coded', 'expired', 'held')
+      returning id
+    `;
+    if (!locked[0]) throw new Error("أُغلقت الاستمارة قبل إرسال الرمز.");
+    const title = "رمز حذف الحساب";
+    const body = `رمز التحقق ${code}. صلاحيته 15 دقيقة ويُستخدم مرة واحدة داخل التطبيق.`;
+    await sql`
+      insert into admin_notices (id, phone, title, body, created_at)
+      values (${`del-${data.id}-${now}`.slice(0, 80)}, ${row.phone}, ${title}, ${body}, ${now})
+    `.catch(() => undefined);
+    const { alertPhoneList } = await import("@/lib/push-dispatch.server");
+    await alertPhoneList([row.phone], { title, body, url: "/delete", tag: "harfaa-delete-code" }).catch(() => undefined);
+    await sql`
+      insert into privacy_audit (request_id, user_code, action, actor, created_at)
+      values (${data.id}, ${row.user_code || ""}, ${"code-sent"}, ${"owner"}, ${now})
+    `.catch(() => undefined);
+    return { ok: true as const, expiresAt: expires };
+  });
+
+export const teamDeleteAccount = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const id = Number((input as { id?: number } | null)?.id);
+    if (!Number.isInteger(id) || id < 1) throw new Error("الطلب غير صالح");
+    return { id };
+  })
+  .handler(async ({ data }) => {
+    const sql = await openOwner("teamDeleteAccount");
+    await sql`alter table privacy_requests add column if not exists finished_by text not null default ''`;
+    await sql`alter table privacy_requests add column if not exists code_hash text not null default ''`;
+    await sql`alter table privacy_requests add column if not exists code_used_at bigint not null default 0`;
+    const now = Date.now();
+    const won = await sql<{ phone: string; user_code: string; status: string }>`
+      update privacy_requests
+      set status = 'team_deleted', finished_at = ${now}, finished_by = 'team', code_hash = '', code_used_at = ${now}
+      where id = ${data.id} and kind = 'delete' and finished_at = 0
+        and status in ('asked', 'coded', 'expired', 'held')
+      returning phone, user_code, status
+    `;
+    const row = won[0];
+    if (!row) {
+      const current = await sql<{ status: string; finished_by: string }>`
+        select status, finished_by from privacy_requests where id = ${data.id} limit 1
+      `;
+      if (current[0]?.finished_by === "user" || current[0]?.status === "user_deleted") {
+        return { ok: true as const, by: "user" as const };
+      }
+      throw new Error("الاستمارة مغلقة.");
+    }
+    const { purgeAccountPhone } = await import("@/lib/account");
+    await purgeAccountPhone(row.phone);
+    await sql`
+      insert into privacy_audit (request_id, user_code, action, actor, created_at)
+      values (${data.id}, ${row.user_code || ""}, ${"deleted-by-team"}, ${"owner"}, ${now})
+    `.catch(() => undefined);
+    return { ok: true as const, by: "team" as const };
   });
 
 export const liftBan = createServerFn({ method: "POST" })

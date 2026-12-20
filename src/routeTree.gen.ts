@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CaptainRouteImport } from './routes/captain'
 import { Route as ChatsRouteImport } from './routes/chats'
+import { Route as DeleteRouteImport } from './routes/delete'
 import { Route as OwnerRouteImport } from './routes/owner'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RefundRouteImport } from './routes/refund'
@@ -53,6 +54,11 @@ const CaptainRoute = CaptainRouteImport.update({
 const ChatsRoute = ChatsRouteImport.update({
   id: '/chats',
   path: '/chats',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeleteRoute = DeleteRouteImport.update({
+  id: '/delete',
+  path: '/delete',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OwnerRoute = OwnerRouteImport.update({
@@ -195,6 +201,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/captain': typeof CaptainRouteWithChildren
   '/chats': typeof ChatsRoute
+  '/delete': typeof DeleteRoute
   '/owner': typeof OwnerRoute
   '/privacy': typeof PrivacyRoute
   '/refund': typeof RefundRoute
@@ -226,6 +233,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/chats': typeof ChatsRoute
+  '/delete': typeof DeleteRoute
   '/owner': typeof OwnerRoute
   '/privacy': typeof PrivacyRoute
   '/refund': typeof RefundRoute
@@ -259,6 +267,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/captain': typeof CaptainRouteWithChildren
   '/chats': typeof ChatsRoute
+  '/delete': typeof DeleteRoute
   '/owner': typeof OwnerRoute
   '/privacy': typeof PrivacyRoute
   '/refund': typeof RefundRoute
@@ -293,6 +302,7 @@ export interface FileRouteTypes {
     | '/'
     | '/captain'
     | '/chats'
+    | '/delete'
     | '/owner'
     | '/privacy'
     | '/refund'
@@ -324,6 +334,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/chats'
+    | '/delete'
     | '/owner'
     | '/privacy'
     | '/refund'
@@ -356,6 +367,7 @@ export interface FileRouteTypes {
     | '/'
     | '/captain'
     | '/chats'
+    | '/delete'
     | '/owner'
     | '/privacy'
     | '/refund'
@@ -389,6 +401,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CaptainRoute: typeof CaptainRouteWithChildren
   ChatsRoute: typeof ChatsRoute
+  DeleteRoute: typeof DeleteRoute
   OwnerRoute: typeof OwnerRoute
   PrivacyRoute: typeof PrivacyRoute
   RefundRoute: typeof RefundRoute
@@ -435,6 +448,13 @@ declare module '@tanstack/react-router' {
       path: '/chats'
       fullPath: '/chats'
       preLoaderRoute: typeof ChatsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/delete': {
+      id: '/delete'
+      path: '/delete'
+      fullPath: '/delete'
+      preLoaderRoute: typeof DeleteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/owner': {
@@ -650,6 +670,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CaptainRoute: CaptainRouteWithChildren,
   ChatsRoute: ChatsRoute,
+  DeleteRoute: DeleteRoute,
   OwnerRoute: OwnerRoute,
   PrivacyRoute: PrivacyRoute,
   RefundRoute: RefundRoute,

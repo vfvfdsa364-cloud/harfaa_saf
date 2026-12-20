@@ -9,7 +9,7 @@ export function RadioLiveBar() {
   const path = useRouterState({ select: (state) => state.location.pathname });
   if (!radio.playing || path === "/settings") return null;
   const station = radioStation(radio.stationId);
-  const floor = path.startsWith("/owner") || path.startsWith("/pay") || path === "/privacy" || path === "/terms" || path === "/refund";
+  const floor = path.startsWith("/owner") || path.startsWith("/pay") || path === "/privacy" || path === "/terms" || path === "/refund" || path === "/delete";
   return (
     <div className={cn("radio-live", floor && "radio-live-floor")} dir="rtl">
       <div className="mx-auto flex max-w-6xl items-center gap-3 bg-[#10233d] px-3 py-2 text-white shadow-lg">

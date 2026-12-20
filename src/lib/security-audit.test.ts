@@ -232,9 +232,35 @@ test("settings and privacy UI enforce server sign-out, unified customer/captain 
   assert.doesNotMatch(settingsSrc, /window\.confirm/);
 
   const privacySrc = readFileSync(new URL("../routes/privacy.tsx", import.meta.url), "utf8");
-  assert.match(privacySrc, /role === "captain" \? captainDeviceKey\(clean\)\.catch\(\(\) => deviceKey\("captain"\)\) : deviceKey\("customer"\)/);
-  assert.match(privacySrc, /askAccountRemoval/);
-  assert.match(privacySrc, /سبب الحذف/);
+  assert.match(privacySrc, /to="\/delete"/);
+  assert.doesNotMatch(privacySrc, /askAccountRemoval/);
+  assert.doesNotMatch(privacySrc, /requestWebDeleteCode/);
+  assert.doesNotMatch(privacySrc, /إرسال رمز التحقق/);
+
+  const deleteSrc = readFileSync(new URL("../routes/delete.tsx", import.meta.url), "utf8");
+  assert.match(deleteSrc, /سبب الحذف/);
+  assert.match(deleteSrc, /submitDeleteForm/);
+  assert.match(deleteSrc, /confirmDeleteCode/);
+  assert.match(deleteSrc, /role === "captain" \? await captainDeviceKey\(accountPhone\)\.catch\(\(\) => deviceKey\("captain"\)\) : await deviceKey\("customer"\)/);
+  assert.doesNotMatch(deleteSrc, /requestWebDeleteCode|SMS/);
+  assert.match(settingsSrc, /to="\/delete"/);
+  assert.doesNotMatch(settingsSrc, /askAccountRemoval/);
+
+  const ownerSrc = readFileSync(new URL("../routes/owner.tsx", import.meta.url), "utf8");
+  assert.match(ownerSrc, /حذف الحسابات/);
+  assert.match(ownerSrc, /issueDeleteCode/);
+  assert.match(ownerSrc, /teamDeleteAccount/);
+  assert.match(ownerSrc, /حذف الحساب من طرف الفريق/);
+  assert.doesNotMatch(ownerSrc, /window\.confirm/);
+
+  const accountSrc = readFileSync(new URL("./account.ts", import.meta.url), "utf8");
+  assert.match(accountSrc, /wipeAccount\(subject\.phone, \{ quiet: true \}\)/);
+  assert.doesNotMatch(accountSrc, /sendSms/);
+
+  const controlSrc = readFileSync(new URL("./control.ts", import.meta.url), "utf8");
+  assert.match(controlSrc, /status = 'user_deleted'|status = 'team_deleted'|status = 'coded'/);
+  assert.doesNotMatch(controlSrc, /sendSms/);
+  assert.equal(readFileSync(new URL("./app-admin.ts", import.meta.url), "utf8").includes('APP_VERSION = "1.4.96"'), true);
 });
 
 test("direct exit and automatic entry update are wired across Android, PWA, and Web shell", () => {

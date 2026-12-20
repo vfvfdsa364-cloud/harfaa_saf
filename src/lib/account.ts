@@ -126,36 +126,7 @@ export const requestDeleteCode = createServerFn({ method: "POST" })
     const sql = await db();
     const members = await sql<{ phone: string }>`select phone from members where phone = ${data.phone} limit 1`;
     if (!members[0]) throw new Error("سجل الدخول أولاً.");
-    const { smsConfigured } = await import("@/lib/sms.server");
-    if (!smsConfigured()) return { ok: true as const, channel: "device" as const };
-    const now = Date.now();
-    const prev = await sql<{ sent_at: number; sends: number }>`
-      select sent_at, sends from delete_codes where phone = ${data.phone} limit 1
-    `;
-    const recent = prev[0] && now - Number(prev[0].sent_at) < SEND_WINDOW_MS ? Number(prev[0].sends) : 0;
-    if (recent >= MAX_SENDS) throw new Error("طلبات الرمز كثيرة. انتظر عشر دقائق.");
-    const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
-    const expires = now + CODE_MS;
-    await sql`
-      insert into delete_codes (phone, code_hash, code_plain, expires_at, used_at, attempts, sent_at, sends)
-      values (${data.phone}, ${hashValue(code)}, ${""}, ${expires}, null, 0, ${now}, ${recent + 1})
-      on conflict (phone) do update set
-        code_hash = excluded.code_hash,
-        code_plain = '',
-        expires_at = excluded.expires_at,
-        used_at = null,
-        attempts = 0,
-        sent_at = excluded.sent_at,
-        sends = excluded.sends
-    `;
-    const { sendSms } = await import("@/lib/sms.server");
-    try {
-      await sendSms(data.phone, code);
-    } catch (error) {
-      await sql`delete from delete_codes where phone = ${data.phone}`;
-      throw error;
-    }
-    return { ok: true as const, channel: "sms" as const };
+    throw new Error("افتح صفحة حذف الحساب داخل التطبيق.");
   });
 
 export const askAccountRemoval = createServerFn({ method: "POST" })
@@ -245,27 +216,7 @@ export const requestWebDeleteCode = createServerFn({ method: "POST" })
     const members = await sql<{ phone: string }>`select phone from members where phone = ${data.phone} limit 1`;
     if (!members[0]) throw new Error("لا يوجد حساب مسجّل بهذا الرقم.");
     if (data.phone === (await ownerHandset())) throw new Error("رقم حرفة لا يُطلب حذفه من التطبيق.");
-    const { smsConfigured, sendSms } = await import("@/lib/sms.server");
-    if (!smsConfigured()) throw new Error("التحقق بالرسالة غير مفعّل. أرسل الطلب من الهاتف المسجّل، أو راسل security@harfaa.com.");
-    const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
-    await sql`
-      insert into delete_codes (phone, code_hash, code_plain, expires_at, used_at, attempts, sent_at, sends)
-      values (${data.phone}, ${hashValue(code)}, ${""}, ${now + CODE_MS}, null, 0, ${now}, 1)
-      on conflict (phone) do update set
-        code_hash = excluded.code_hash,
-        code_plain = '',
-        expires_at = excluded.expires_at,
-        used_at = null,
-        attempts = 0,
-        sent_at = excluded.sent_at
-    `;
-    try {
-      await sendSms(data.phone, code);
-    } catch (error) {
-      await sql`delete from delete_codes where phone = ${data.phone}`;
-      throw error;
-    }
-    return { ok: true as const };
+    throw new Error("أدخل الرمز التعريفي في صفحة حذف الحساب.");
   });
 
 export const submitWebDelete = createServerFn({ method: "POST" })
@@ -359,7 +310,7 @@ export const eraseAccount = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-async function wipeAccount(phone: string) {
+async function wipeAccount(phone: string, options?: { keepSession?: boolean; quiet?: boolean }) {
   if (phone === (await ownerHandset())) throw new Error("رقم حرفة ومحفظته لا يُحذفان من التطبيق.");
   const sql = await db();
   const renewTitle = "حدّث معلوماتك";
@@ -393,11 +344,246 @@ async function wipeAccount(phone: string) {
   await sql`delete from account_devices where phone = ${phone}`.catch(() => undefined);
   await sql`update signed_devices set revoked_at = ${Date.now()} where phone = ${phone}`.catch(() => undefined);
   await sql`delete from delete_codes where phone = ${phone}`.catch(() => undefined);
-  await sql`
-    insert into privacy_requests (phone, kind, note, created_at)
-    values (${phone}, ${"delete"}, ${"حذف حساب من التطبيق"}, ${Date.now()})
-  `.catch(() => undefined);
-  const { clearSessionCookie } = await import("@/lib/access.server");
-  clearSessionCookie();
-  deleteCookie(SESSION_COOKIE, { path: "/" });
+  if (!options?.quiet) {
+    await sql`
+      insert into privacy_requests (phone, kind, note, created_at)
+      values (${phone}, ${"delete"}, ${"حذف حساب من التطبيق"}, ${Date.now()})
+    `.catch(() => undefined);
+  }
+  if (!options?.keepSession) {
+    const { clearSessionCookie } = await import("@/lib/access.server");
+    clearSessionCookie();
+    deleteCookie(SESSION_COOKIE, { path: "/" });
+  }
+}
+
+const PUBLIC_CODE = /^(CAP|CUS)-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
+
+async function ensureDeleteExtras(sql: Awaited<ReturnType<typeof db>>) {
+  await ensurePrivacyColumns(sql);
+  await sql`alter table privacy_requests add column if not exists code_hash text not null default ''`;
+  await sql`alter table privacy_requests add column if not exists code_expires bigint not null default 0`;
+  await sql`alter table privacy_requests add column if not exists code_attempts int not null default 0`;
+  await sql`alter table privacy_requests add column if not exists code_used_at bigint not null default 0`;
+  await sql`alter table privacy_requests add column if not exists finished_by text not null default ''`;
+}
+
+async function accountByPublicCode(sql: Awaited<ReturnType<typeof db>>, code: string) {
+  const links = await sql<{ phone: string; role: string; public_code: string }>`
+    select phone, role, public_code from identity_links where public_code = ${code} limit 1
+  `.catch(() => [] as { phone: string; role: string; public_code: string }[]);
+  let phone = links[0]?.phone ?? "";
+  let role = links[0]?.role ?? "";
+  let publicCode = links[0]?.public_code ?? "";
+  if (!phone) {
+    const named = await sql<{ phone: string; role: string; user_code: string }>`
+      select phone, role, coalesce(user_code, '') as user_code
+      from members
+      where user_code = ${code} and trashed_at is null
+      limit 1
+    `.catch(() => [] as { phone: string; role: string; user_code: string }[]);
+    phone = named[0]?.phone ?? "";
+    role = named[0]?.role ?? "";
+    publicCode = named[0]?.user_code ?? "";
+  }
+  if (!/^07\d{9}$/.test(phone) || (role !== "customer" && role !== "captain")) return null;
+  const live = await sql<{ role: string }>`
+    select role from members
+    where phone = ${phone} and trashed_at is null and role in ('customer', 'captain')
+    limit 1
+  `.catch(() => [] as { role: string }[]);
+  if (!live[0]) return null;
+  return { phone, role: live[0].role === "captain" ? "captain" as const : "customer" as const, publicCode: publicCode || code };
+}
+
+function ticketView(row: {
+  status: string;
+  user_code: string;
+  who: string;
+  code_expires: number;
+  code_attempts: number;
+  finished_by: string;
+  finished_at: number;
+  created_at: number;
+} | undefined) {
+  if (!row) return null;
+  const expires = Number(row.code_expires) || 0;
+  const status = row.status === "coded" && expires > 0 && expires < Date.now() ? "expired" : row.status || "asked";
+  return {
+    status,
+    userCode: row.user_code || "",
+    role: row.who === "captain" ? "captain" : "customer",
+    expiresAt: expires,
+    attempts: Number(row.code_attempts) || 0,
+    finishedBy: row.finished_by || "",
+    finishedAt: Number(row.finished_at) || 0,
+    createdAt: Number(row.created_at) || 0,
+  };
+}
+
+async function resolveDeleteSubject(sql: Awaited<ReturnType<typeof db>>, deviceKey: string, userCode: string) {
+  if (/^[A-Za-z0-9_-]{43,128}$/.test(deviceKey)) {
+    const { requireActor } = await import("@/lib/access.server");
+    const actor = await requireActor(deviceKey);
+    if (!/^07\d{9}$/.test(actor.phone)) throw new Error("لا يُقبل طلب بلا حساب مسجّل.");
+    if (actor.role !== "customer" && actor.role !== "captain") throw new Error("رقم حرفة لا يُطلب حذفه من التطبيق.");
+    if (actor.phone === (await ownerHandset())) throw new Error("رقم حرفة لا يُطلب حذفه من التطبيق.");
+    const { ensurePersonCode } = await import("@/lib/identity-dossier.server");
+    const publicCode = await ensurePersonCode(sql, actor.phone, actor.role);
+    return { phone: actor.phone, role: actor.role as "customer" | "captain", publicCode };
+  }
+  const code = userCode.trim().toUpperCase();
+  if (!PUBLIC_CODE.test(code)) throw new Error("أدخل الرمز التعريفي لحساب مسجّل وفعّال، أو افتح الصفحة من داخل التطبيق.");
+  const found = await accountByPublicCode(sql, code);
+  if (!found) throw new Error("الرمز لا يطابق حساباً مسجّلاً وفعّالاً.");
+  if (found.phone === (await ownerHandset())) throw new Error("رقم حرفة لا يُطلب حذفه من التطبيق.");
+  return found;
+}
+
+export const submitDeleteForm = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const row = (input ?? {}) as { deviceKey?: string; userCode?: string; reason?: string };
+    const reason = String(row.reason ?? "").replace(/\s+/g, " ").trim();
+    if (reason.length < 3 || reason.length > 180) throw new Error("اكتب سبب الحذف.");
+    return {
+      deviceKey: String(row.deviceKey ?? ""),
+      userCode: String(row.userCode ?? "").trim().toUpperCase(),
+      reason,
+    };
+  })
+  .handler(async ({ data }) => {
+    const sql = await db();
+    await ensureDeleteExtras(sql);
+    const subject = await resolveDeleteSubject(sql, data.deviceKey, data.userCode);
+    if (!subject.phone || !subject.publicCode) throw new Error("لا يُقبل طلب بلا حساب مسجّل.");
+    const open = await sql<{ id: number }>`
+      select id from privacy_requests
+      where phone = ${subject.phone} and kind = 'delete' and status in ('asked', 'coded', 'expired', 'held')
+      limit 1
+    `;
+    if (open[0]) return { ok: true as const, pending: true as const, userCode: subject.publicCode };
+    await sql`
+      insert into privacy_requests (phone, kind, note, created_at, status, who, scope, user_code, retained, finished_by)
+      values (${subject.phone}, ${"delete"}, ${data.reason}, ${Date.now()}, ${"asked"}, ${subject.role}, ${"account"}, ${subject.publicCode}, ${""}, ${""})
+    `;
+    await writePrivacyAudit(sql, 0, subject.publicCode, "requested", subject.role);
+    return { ok: true as const, pending: false as const, userCode: subject.publicCode };
+  });
+
+export const readDeleteTicket = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const row = (input ?? {}) as { deviceKey?: string; userCode?: string };
+    return { deviceKey: String(row.deviceKey ?? ""), userCode: String(row.userCode ?? "").trim().toUpperCase() };
+  })
+  .handler(async ({ data }) => {
+    const sql = await db();
+    await ensureDeleteExtras(sql);
+    let phone = "";
+    if (/^[A-Za-z0-9_-]{43,128}$/.test(data.deviceKey)) {
+      try {
+        const { requireActor } = await import("@/lib/access.server");
+        phone = (await requireActor(data.deviceKey)).phone;
+      } catch {
+        phone = "";
+      }
+    }
+    if (!phone && PUBLIC_CODE.test(data.userCode)) {
+      phone = (await accountByPublicCode(sql, data.userCode))?.phone ?? "";
+      if (!phone) {
+        const links = await sql<{ phone: string }>`
+          select phone from identity_links where public_code = ${data.userCode} limit 1
+        `.catch(() => [] as { phone: string }[]);
+        phone = links[0]?.phone ?? "";
+      }
+    }
+    if (!/^07\d{9}$/.test(phone)) return { ticket: null };
+    await sql`
+      update privacy_requests
+      set status = 'expired'
+      where phone = ${phone} and kind = 'delete' and status = 'coded' and code_expires > 0 and code_expires < ${Date.now()} and finished_at = 0
+    `;
+    const rows = await sql<{
+      status: string;
+      user_code: string;
+      who: string;
+      code_expires: number;
+      code_attempts: number;
+      finished_by: string;
+      finished_at: number;
+      created_at: number;
+    }>`
+      select status, user_code, who, code_expires, code_attempts, finished_by, finished_at, created_at
+      from privacy_requests
+      where phone = ${phone} and kind = 'delete'
+      order by created_at desc
+      limit 1
+    `;
+    return { ticket: ticketView(rows[0]) };
+  });
+
+export const confirmDeleteCode = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const row = (input ?? {}) as { deviceKey?: string; userCode?: string; code?: string };
+    const code = String(row.code ?? "").replace(/\D/g, "");
+    if (!/^\d{6}$/.test(code)) throw new Error("اكتب رمز التحقق المكوّن من 6 أرقام.");
+    return { deviceKey: String(row.deviceKey ?? ""), userCode: String(row.userCode ?? "").trim().toUpperCase(), code };
+  })
+  .handler(async ({ data }) => {
+    const sql = await db();
+    await ensureDeleteExtras(sql);
+    const subject = await resolveDeleteSubject(sql, data.deviceKey, data.userCode);
+    const rows = await sql<{
+      id: number;
+      status: string;
+      code_hash: string;
+      code_expires: number;
+      code_attempts: number;
+      finished_at: number;
+      finished_by: string;
+      user_code: string;
+    }>`
+      select id, status, code_hash, code_expires, code_attempts, finished_at, finished_by, user_code
+      from privacy_requests
+      where phone = ${subject.phone} and kind = 'delete'
+      order by created_at desc
+      limit 1
+    `;
+    const row = rows[0];
+    if (!row) throw new Error("لا توجد استمارة حذف لهذا الحساب.");
+    if (row.finished_by === "team" || row.status === "team_deleted") return { ok: true as const, by: "team" as const };
+    if (row.finished_by === "user" || row.status === "user_deleted") return { ok: true as const, by: "user" as const };
+    const now = Date.now();
+    if (row.status !== "coded" || !row.code_hash || Number(row.code_expires) < now) {
+      if (row.status === "coded") {
+        await sql`update privacy_requests set status = 'expired', code_hash = '' where id = ${row.id} and status = 'coded'`;
+      }
+      throw new Error("الرمز غير صالح أو انتهت مدته. اطلب رمزاً جديداً من فريق حرفة.");
+    }
+    if (Number(row.code_attempts) >= MAX_TRIES) {
+      await sql`update privacy_requests set status = 'expired', code_hash = '' where id = ${row.id} and finished_at = 0`;
+      throw new Error("أُبطل الرمز بعد خمس محاولات خاطئة.");
+    }
+    if (!sameHash(row.code_hash, hashValue(data.code))) {
+      const attempts = Number(row.code_attempts) + 1;
+      if (attempts >= MAX_TRIES) {
+        await sql`update privacy_requests set code_attempts = ${attempts}, status = 'expired', code_hash = '' where id = ${row.id} and finished_at = 0`;
+        throw new Error("أُبطل الرمز بعد خمس محاولات خاطئة.");
+      }
+      await sql`update privacy_requests set code_attempts = ${attempts} where id = ${row.id} and status = 'coded'`;
+      throw new Error("الرمز غير صحيح.");
+    }
+    const won = await sql<{ id: number }>`
+      update privacy_requests
+      set status = 'user_deleted', finished_at = ${now}, finished_by = 'user', code_used_at = ${now}, code_hash = ''
+      where id = ${row.id} and status = 'coded' and finished_at = 0
+      returning id
+    `;
+    if (!won[0]) return { ok: true as const, by: "team" as const };
+    await writePrivacyAudit(sql, Number(row.id), row.user_code || subject.publicCode, "deleted-by-user", "user");
+    await wipeAccount(subject.phone, { quiet: true });
+    return { ok: true as const, by: "user" as const };
+  });
+
+export async function purgeAccountPhone(phone: string) {
+  await wipeAccount(phone, { keepSession: true, quiet: true });
 }

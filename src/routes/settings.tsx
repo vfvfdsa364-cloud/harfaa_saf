@@ -5,7 +5,7 @@ import { VehiclePapers } from "@/components/vehicle-papers";
 import { CaptainRegister } from "@/captain/register";
 import { Shell } from "@/components/shell";
 import { SafetyCard } from "@/components/safety";
-import { isIraqiPhone, rememberedCaptainPhone, toIraqiPhone } from "@/lib/phone";
+import { isIraqiPhone } from "@/lib/phone";
 import { APP_RELEASES, APP_VERSION } from "@/lib/app-admin";
 import { exitAppDirectly } from "@/lib/fresh-load";
 import { waHref } from "@/lib/whatsapp";
@@ -13,8 +13,6 @@ import { shareFullApp } from "@/lib/share";
 import { useT } from "@/lib/i18n";
 import { useApp, type Lang, type ThemeMode } from "@/lib/store";
 import { captainDeviceKey, deviceKey, forgetEdition } from "@/lib/device-key";
-import { resumeAccess } from "@/lib/access";
-import { askAccountRemoval } from "@/lib/account";
 import { checkSessionStatus, signOutAccount } from "@/lib/access";
 import { clearNotices, deleteNotice, listNotices } from "@/lib/notices";
 import { classifyAdminNoticeTone, dailyGuideId, dismissLocalNotice, isLocalNoticeDismissed, type AdminNoticeTone } from "@/lib/admin-notice-tone";
@@ -83,11 +81,6 @@ function SettingsPage() {
   const role = useApp((s) => s.role);
   const [shareNote, setShareNote] = useState("");
   const [logoutBusy, setLogoutBusy] = useState(false);
-  const [deleteAsk, setDeleteAsk] = useState(false);
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  const [deleteNote, setDeleteNote] = useState("");
-  const [deleteReason, setDeleteReason] = useState("");
-  const [deleteScope, setDeleteScope] = useState("account");
   const [captainForm, setCaptainForm] = useState(false);
   const [publicCode, setPublicCode] = useState("");
   const [supportOpen, setSupportOpen] = useState(false);
@@ -118,43 +111,6 @@ function SettingsPage() {
       stop = true;
     };
   }, [captainMode, captain?.phone, phone]);
-
-  async function removeAccount() {
-    const reason = deleteReason.replace(/\s+/g, " ").trim();
-    if (reason.length < 3) {
-      setDeleteNote("اكتب سبب الحذف.");
-      return;
-    }
-    const customerPhone = toIraqiPhone(phone);
-    const captainPhone = toIraqiPhone(captain?.phone || rememberedCaptainPhone());
-    const tries: { phone: string; key: string }[] = [];
-    if (customerPhone) tries.push({ phone: customerPhone, key: await deviceKey("customer") });
-    if (captainPhone) tries.push({ phone: captainPhone, key: await captainDeviceKey(captainPhone).catch(() => deviceKey("captain")) });
-    if (!tries.length) {
-      tries.push({ phone: "", key: await deviceKey("customer") });
-      tries.push({ phone: "", key: await deviceKey("captain") });
-    }
-    setDeleteBusy(true);
-    setDeleteNote("");
-    let last = "الحذف لمن سجّل رقماً عراقياً، زبون أو كابتن.";
-    try {
-      for (const attempt of tries) {
-        try {
-          if (attempt.phone) await resumeAccess({ data: { phone: attempt.phone, deviceKey: attempt.key } }).catch(() => undefined);
-          const result = await askAccountRemoval({ data: { phone: attempt.phone, deviceKey: attempt.key, reason, scope: deleteScope } });
-          setDeleteAsk(false);
-          setDeleteReason("");
-          setDeleteNote(result.pending ? "طلبك موجود عند فريق حرفة." : "وصل الطلب فوراً. المعالجة خلال 7 أيام بعد تدقيق الفريق، دون انتظار 90 يوماً.");
-          return;
-        } catch (error) {
-          last = error instanceof Error ? error.message : last;
-        }
-      }
-      setDeleteNote(last);
-    } finally {
-      setDeleteBusy(false);
-    }
-  }
 
   const look = (
     <Group title="المظهر" open={false}>
@@ -614,45 +570,13 @@ function SettingsPage() {
       </div>
       {about}
       <div className="mt-6 grid gap-2 pb-4">
-        {deleteAsk ? (
-          <div className="grid gap-2">
-            <textarea
-              value={deleteReason}
-              onChange={(event) => setDeleteReason(event.target.value.slice(0, 180))}
-              placeholder="سبب الحذف"
-              className="min-h-20 rounded-2xl bg-white px-3 py-2 text-sm text-ink ring-1 ring-line"
-            />
-            <select value={deleteScope} onChange={(event) => setDeleteScope(event.target.value)} className="h-11 rounded-2xl bg-white px-3 text-sm font-bold text-ink ring-1 ring-line">
-              <option value="account">حذف الحساب نهائياً</option>
-              <option value="messages">حذف المحادثات فقط</option>
-              <option value="location">حذف الموقع فقط</option>
-              <option value="files">حذف الصور والملفات فقط</option>
-              <option value="profile">حذف بيانات الملف دون إغلاق الحساب</option>
-            </select>
-            <button
-              type="button"
-              disabled={deleteBusy}
-              onClick={() => void removeAccount()}
-              className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-[#9f1d1d] text-sm font-bold text-white disabled:opacity-50"
-            >
-              <Trash2 className="size-4" />
-              {deleteBusy ? "جارٍ الإرسال…" : "إرسال طلب الحذف"}
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => { setDeleteAsk(true); setDeleteNote(""); }}
-            className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white text-sm font-bold text-[#9f1d1d] ring-1 ring-[#9f1d1d]/40"
-          >
-            <Trash2 className="size-4" />
-            طلب حذف الحساب
-          </button>
-        )}
-        {deleteAsk && !deleteBusy ? (
-          <button type="button" onClick={() => setDeleteAsk(false)} className="h-11 text-sm font-bold text-stone">تراجع</button>
-        ) : null}
-        {deleteNote ? <p className="text-center text-sm font-bold text-[#9f1d1d]">{deleteNote}</p> : null}
+        <Link
+          to="/delete"
+          className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white text-sm font-bold text-[#9f1d1d] ring-1 ring-[#9f1d1d]/40"
+        >
+          <Trash2 className="size-4" />
+          طلب حذف الحساب
+        </Link>
         <button
           type="button"
           onClick={() => {

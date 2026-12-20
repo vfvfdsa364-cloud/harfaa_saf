@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 // @ts-nocheck
-import { Bot, ChartColumn, Cloud, CreditCard, Database, Globe, Lock, Mail, MapPin, Radio, Scale, Server, Shield, ShieldCheck, UserCheck, UserRound, Wrench } from "lucide-react";
+import { Bot, ChartColumn, Cloud, CreditCard, Database, Globe, Lock, Mail, MapPin, Radio, Scale, Server, Shield, ShieldCheck, Trash2, UserCheck, UserRound, Wrench } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { approveCaptainFile, banUser, changeOwnerPin, decideDeleteRequest, dropCaptainFile, factoryBackup, factoryReset, factoryWipe, liftBan, listDeleteRequests, memberFile, openDossier, openDossiers, ownerBrief, ownerLogin, ownerLogout, ownerMail, postMail, pruneStorageNow, rejectCaptainFile, sendNotice, setAppPower, setBrandMark, trashMember, unlockAccountDevices } from "@/lib/control";
+import { approveCaptainFile, banUser, changeOwnerPin, decideDeleteRequest, dropCaptainFile, factoryBackup, factoryReset, factoryWipe, issueDeleteCode, liftBan, listDeleteRequests, memberFile, openDossier, openDossiers, ownerBrief, ownerLogin, ownerLogout, ownerMail, postMail, pruneStorageNow, rejectCaptainFile, sendNotice, setAppPower, setBrandMark, teamDeleteAccount, trashMember, unlockAccountDevices } from "@/lib/control";
 import { getSavioConfig, updateSavioConfig } from "@/lib/savio";
 import { listCardOrders, listReceipts, mintVouchers, revealCard } from "@/lib/wallet";
 import { VOUCHER_AMOUNTS } from "@/lib/credit";
@@ -91,6 +91,7 @@ const NAV = [
   ["jobs", "الطلبات", Server],
   ["captains", "الحرفيون", Wrench],
   ["customers", "الزبائن", UserRound],
+  ["deletes", "حذف الحسابات", Trash2],
   ["residents", "توثيق الأجانب", UserCheck],
   ["disputes", "النزاعات", Scale],
   ["savio", "الدعم وسافيو", Bot],
@@ -720,6 +721,7 @@ function OwnerPage() {
         />
         </div>
       )}
+      {tab === "deletes" && <DeleteAccountsPanel />}
       {tab === "residents" && <OwnerResidentVerifications onChanged={() => void load(true)} />}
       {tab === "savio" && <OwnerSavioControl />}
       {tab === "radio" && <OwnerRadioDesk />}
@@ -1266,6 +1268,124 @@ function FactoryReset() {
           <button type="button" onClick={() => setOpen(false)} className="h-11 rounded-xl bg-transparent text-sm font-bold text-white ring-1 ring-white">رجوع</button>
         </div>
       )}
+    </section>
+  );
+}
+
+function deleteStatusLabel(status) {
+  if (status === "coded") return "تم إرسال الرمز";
+  if (status === "user_deleted") return "محذوف من طرف المستخدم";
+  if (status === "team_deleted") return "محذوف من طرف الفريق";
+  if (status === "expired") return "منتهي الصلاحية";
+  if (status === "held") return "بانتظار الرمز";
+  if (status === "done") return "مكتمل";
+  if (status === "rejected") return "مرفوض";
+  return "بانتظار الرمز";
+}
+
+function codeLeft(row, now) {
+  if (row.status !== "coded" || !row.codeExpires) return "";
+  const left = Number(row.codeExpires) - now;
+  if (left <= 0) return "انتهى";
+  const minutes = Math.floor(left / 60000);
+  const seconds = Math.floor((left % 60000) / 1000);
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function DeleteAccountsPanel() {
+  const [rows, setRows] = useState([]);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(0);
+  const [confirmId, setConfirmId] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  async function loadRows() {
+    try {
+      setRows(await listDeleteRequests());
+    } catch {
+      setNote("تعذر قراءة استمارات الحذف.");
+    }
+  }
+  useEffect(() => {
+    void loadRows();
+    const refresh = window.setInterval(() => void loadRows(), 8000);
+    const clock = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      window.clearInterval(refresh);
+      window.clearInterval(clock);
+    };
+  }, []);
+  async function issue(id) {
+    setBusy(id);
+    setNote("");
+    try {
+      await issueDeleteCode({ data: { id } });
+      await loadRows();
+      setNote("أُرسل رمز التحقق داخل التطبيق. صلاحيته 15 دقيقة ولمرة واحدة.");
+    } catch (reason) {
+      setNote(reason instanceof Error ? reason.message : "تعذر إصدار الرمز.");
+    } finally {
+      setBusy(0);
+    }
+  }
+  async function removeByTeam(id) {
+    setBusy(id);
+    setNote("");
+    try {
+      const result = await teamDeleteAccount({ data: { id } });
+      setConfirmId(0);
+      await loadRows();
+      setNote(result.by === "user" ? "المستخدم أتمّ الحذف قبل الفريق. أُغلقت الاستمارة." : "حُذف الحساب من طرف الفريق وأُغلقت الاستمارة.");
+    } catch (reason) {
+      setNote(reason instanceof Error ? reason.message : "تعذر حذف الحساب.");
+    } finally {
+      setBusy(0);
+    }
+  }
+  return (
+    <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
+      <h2 className="text-sm font-bold">حذف الحسابات</h2>
+      <p className="mt-1 text-xs leading-6 text-stone">كل استمارة وصلت: الرمز التعريفي، نوع الحساب، وقت الطلب، والحالة. الرمز يصدر داخل التطبيق فقط، 15 دقيقة، مرة واحدة، ويُبطل بعد خمس محاولات خاطئة. أيهما يسبق يُغلق الاستمارة.</p>
+      {!rows.length ? <p className="mt-3 text-sm">لا توجد استمارات حذف.</p> : (
+        <div className="mt-3 grid gap-2">
+          {rows.map((row) => {
+            const open = !row.finishedAt && ["asked", "held", "coded", "expired"].includes(row.status);
+            const left = codeLeft(row, now);
+            const who = row.who === "captain" ? "كابتن" : "عميل";
+            return (
+              <article key={row.id} className="rounded-2xl bg-white p-3 ring-1 ring-line">
+                <p className="text-sm font-bold" dir="ltr">{row.userCode || "بلا رمز"}</p>
+                <p className="mt-1 text-sm">{who} · {row.createdAt ? new Date(row.createdAt).toLocaleString("ar-IQ") : ""}</p>
+                <p className="mt-1 text-sm font-bold">الحالة: {deleteStatusLabel(row.status)}</p>
+                {left ? <p className="mt-1 text-sm font-bold text-[#9f1d1d]">الوقت المتبقي: {left}</p> : null}
+                {row.attempts > 0 ? <p className="mt-1 text-xs text-stone">محاولات خاطئة: {row.attempts} من 5</p> : null}
+                <p className="mt-1 text-sm leading-6">السبب: {row.reason}</p>
+                {row.finishedAt ? <p className="mt-1 text-xs text-stone">{row.finishedBy === "user" ? "نفّذ المستخدم" : row.finishedBy === "team" ? "نفّذ الفريق" : "أُغلق"} · {new Date(row.finishedAt).toLocaleString("ar-IQ")}</p> : null}
+                {open ? (
+                  <div className="mt-2 grid gap-2">
+                    <button type="button" disabled={busy === row.id} onClick={() => void issue(row.id)} className="h-11 rounded-xl bg-[#10233d] text-xs font-bold text-white disabled:opacity-50">
+                      {row.status === "coded" ? "إعادة إرسال الرمز داخل التطبيق" : "إصدار رمز التحقق داخل التطبيق"}
+                    </button>
+                    {confirmId === row.id ? (
+                      <div className="grid gap-2 rounded-2xl bg-[#9f1d1d]/10 p-3 ring-1 ring-[#9f1d1d]/30">
+                        <p className="text-sm font-bold text-[#9f1d1d]">سيُحذف هذا الحساب فوراً من طرف الفريق، ويُبطل الرمز، وتُغلق الاستمارة. لا يمكن التراجع.</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button type="button" disabled={busy === row.id} onClick={() => void removeByTeam(row.id)} className="h-11 rounded-xl bg-[#9f1d1d] text-xs font-bold text-white disabled:opacity-50">تأكيد حذف الحساب</button>
+                          <button type="button" disabled={busy === row.id} onClick={() => setConfirmId(0)} className="h-11 rounded-xl bg-white text-xs font-bold ring-1 ring-line">تراجع</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button type="button" disabled={busy === row.id} onClick={() => setConfirmId(row.id)} className="h-11 rounded-xl bg-white text-xs font-bold text-[#9f1d1d] ring-1 ring-[#9f1d1d]/40">
+                        حذف الحساب من طرف الفريق
+                      </button>
+                    )}
+                  </div>
+                ) : null}
+              </article>
+            );
+          })}
+        </div>
+      )}
+      {note ? <p className="mt-2 text-xs font-bold">{note}</p> : null}
     </section>
   );
 }

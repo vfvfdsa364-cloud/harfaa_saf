@@ -274,7 +274,7 @@ export function Shell({ children, docked = false }: { children: ReactNode; docke
           if (!stop) setRelease("ok");
         });
 
-      const skipAutoRoute = path === "/owner" || path === "/privacy" || path === "/terms" || path === "/refund" || path === "/review";
+      const skipAutoRoute = path === "/owner" || path === "/privacy" || path === "/terms" || path === "/refund" || path === "/delete" || path === "/review";
       if (!skipAutoRoute) {
         void checkDeviceAccount({
           data: {

@@ -78,7 +78,7 @@ function AppBody() {
       /* البلاغ اختياري */
     }
   }, []);
-  const legal = path === "/privacy" || path === "/terms" || path === "/refund";
+  const legal = path === "/privacy" || path === "/terms" || path === "/refund" || path === "/delete";
   const spared = legal || path === "/owner" || path.startsWith("/owner/") || path.startsWith("/pay/");
   const locked = (APP_LOCKED || closed) && !spared;
   return (

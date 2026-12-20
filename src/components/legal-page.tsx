@@ -11,6 +11,7 @@ export function LegalPage({ title, english, updated, mark = "حرفة · Harfaa"
       <article className="mt-6 space-y-4 text-sm leading-7">{children}</article>
       <nav className="mt-8 flex flex-wrap gap-3 text-sm font-bold">
         <Link to="/privacy" className="text-[#123a66]">سياسة الخصوصية</Link>
+        <Link to="/delete" className="text-[#123a66]">حذف الحساب</Link>
         <Link to="/terms" className="text-[#123a66]">شروط الاستخدام</Link>
         <Link to="/refund" className="text-[#123a66]">رد الأموال</Link>
         <Link to="/" className="text-[#123a66]">التطبيق</Link>

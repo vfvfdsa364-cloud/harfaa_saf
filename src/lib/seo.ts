@@ -6,6 +6,7 @@ export const PUBLIC_INDEXABLE_PATHS = [
   "/privacy",
   "/terms",
   "/refund",
+  "/delete",
 ] as const;
 
 export type PublicIndexablePath = (typeof PUBLIC_INDEXABLE_PATHS)[number];
@@ -45,6 +46,12 @@ const PUBLIC_PAGE_META: Record<
     description: "سياسة رد الأموال والرصيد والبطاقات والأعمال المكتملة في تطبيق حرفة.",
     ogTitle: "سياسة رد الأموال · حرفة",
     ogDescription: "توضيح سياسة رد الأموال والرصيد في تطبيق حرفة.",
+  },
+  "/delete": {
+    title: "حذف الحساب · حرفة",
+    description: "طلب حذف حساب الزبون أو الكابتن في تطبيق حرفة من داخل التطبيق أو من المتصفح.",
+    ogTitle: "حذف الحساب · حرفة",
+    ogDescription: "صفحة حذف الحساب في حرفة. الرمز التعريفي يُرفق من داخل التطبيق، أو يُكتب من خارجه.",
   },
 };
 
