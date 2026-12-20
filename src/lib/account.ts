@@ -1,9 +1,8 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
-import { deleteCookie, getRequest } from "@tanstack/react-start/server";
+import { getRequest } from "@tanstack/react-start/server";
 import { consumeRate, type RateBucket } from "@/lib/security";
 
-const SESSION_COOKIE = "harfaa-account";
 const CODE_MS = 5 * 60 * 1000;
 const SEND_WINDOW_MS = 10 * 60 * 1000;
 const MAX_SENDS = 3;
@@ -353,7 +352,6 @@ async function wipeAccount(phone: string, options?: { keepSession?: boolean; qui
   if (!options?.keepSession) {
     const { clearSessionCookie } = await import("@/lib/access.server");
     clearSessionCookie();
-    deleteCookie(SESSION_COOKIE, { path: "/" });
   }
 }
 
