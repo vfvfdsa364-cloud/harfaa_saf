@@ -20,6 +20,7 @@ export function spendableBalance(balance: number, pending = 0) {
 
 export function userWithdrawDecision(spendable: number, amount: number) {
   const value = Math.round(Number(amount) || 0);
+  if (!Number.isFinite(value) || value <= 0) return { ok: false as const, reason: "zero" as const, amount: value };
   if (value < MIN_USER_WITHDRAW) return { ok: false as const, reason: "min" as const, amount: value };
   if (value > Math.max(0, Math.round(spendable) || 0)) return { ok: false as const, reason: "over" as const, amount: value };
   return { ok: true as const, reason: "" as const, amount: value };

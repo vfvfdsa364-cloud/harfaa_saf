@@ -205,7 +205,7 @@ async function settleHold(sql: Sql, job: { id: string; phone: string; tradeId: s
       reference: `comm-${job.id}`,
       note: `استقطاع عمولة للطلب ${job.id}`,
       createdAt: now,
-    }).catch(() => undefined);
+    });
   }
   return { ...(await walletRow(sql, owner)), commission };
 }
@@ -839,6 +839,7 @@ export const buyInstantHarfaaCard = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }) => {
     await ownWallet(data.phone, data.deviceKey);
+    throw new Error("توليد رمز البطاقة ممنوع قبل تأكيد الدفع الحقيقي على السيرفر. استخدم مسار الشراء بعد الدفع.");
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const now = Date.now();

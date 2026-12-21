@@ -182,6 +182,15 @@ export function HarfaWallet() {
 
   async function cashOut() {
     if (payoutBusy) return;
+    const amt = Math.round(Number(payoutAmount) || 0);
+    if (amt <= 0) {
+      setNote("أدخل مبلغ سحب أكبر من صفر.");
+      return;
+    }
+    if (!/^07\d{9}$/.test(payoutWallet.trim())) {
+      setNote("أدخل رقم محفظة الاستلام. لا يُستخدم رقم هاتف الكابتن تلقائياً.");
+      return;
+    }
     if (!payoutKey.current) payoutKey.current = crypto.randomUUID().replace(/-/g, "");
     setPayoutBusy(true);
     setNote("");
@@ -193,7 +202,7 @@ export function HarfaWallet() {
           phone,
           amount: Math.round(Number(payoutAmount) || 0),
           method: rail,
-          wallet: payoutWallet || phone,
+          wallet: payoutWallet.trim(),
           clientKey: payoutKey.current,
           deviceKey: key,
         },
@@ -233,9 +242,14 @@ export function HarfaWallet() {
           <p className="mt-4 text-4xl font-bold tracking-tight">{dinar(balance)}</p>
           <p className="mt-1 text-xs text-white/70">مكافأة ٥٠٬٠٠٠ دينار للكابتن مرة واحدة</p>
         </div>
-        <button type="button" onClick={openPay} className="flex size-14 items-center justify-center rounded-2xl bg-[#1a4f86]" aria-label="تعبئة الرصيد">
-          <Plus className="size-7" />
-        </button>
+        <div className="flex flex-col items-end gap-2">
+          <button type="button" onClick={openPay} className="flex size-14 items-center justify-center rounded-2xl bg-[#1a4f86]" aria-label="تعبئة الرصيد">
+            <Plus className="size-7" />
+          </button>
+          <button type="button" onClick={() => { setOpen(true); setNote("اختر فئة بطاقة حرفة ثم أكمل الدفع إلى محفظة المالك عبر المسار الحالي."); }} className="h-10 rounded-2xl bg-[#7a5c0a] px-3 text-xs font-bold text-white" aria-label="شراء بطاقة حرفة">
+            + بطاقة حرفة
+          </button>
+        </div>
       </div>
       <div className="relative -mt-10 rounded-t-[1.8rem] bg-paper px-4 pb-4 pt-4 text-ink">
         <div className="flex items-center justify-between rounded-2xl bg-white px-4 py-4 shadow-sm ring-1 ring-line">

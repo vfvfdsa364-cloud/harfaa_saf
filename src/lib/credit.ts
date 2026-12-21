@@ -9,7 +9,7 @@ export function requestsClosed(balance: number, trialOpen = true) {
   if (trialOpen) return false;
   return balance <= 0;
 }
-export const VOUCHER_AMOUNTS = [5000, 10000, 15000, 20000, 25000] as const;
+export const VOUCHER_AMOUNTS = [5000, 10000, 15000, 25000, 50000] as const;
 
 const GROUP_RATE: Record<string, number> = {
   "معدات ثقيلة": 10,

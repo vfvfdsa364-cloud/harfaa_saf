@@ -1,7 +1,7 @@
 /** حجز الحلاق والخياط وكشف الأعطال وورش السيارات: أحد الطرفين يحدد من يذهب لمن. */
 const BOOKING = new Set(["barber", "tailor", "mechanic", "autobody", "autoelec", "diag"]);
 
-export const FREE_GUEST_VISITS = 0;
+export const FREE_GUEST_VISITS = 5;
 
 export type MeetWay = "captain" | "shop";
 

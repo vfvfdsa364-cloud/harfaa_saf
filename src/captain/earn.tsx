@@ -21,6 +21,28 @@ export function CaptainEarn() {
     return sum + feeOfJob(jobAmount(job), pay);
   }, 0);
   const paid = Math.max(0, agreed - fee);
+  const now = Date.now();
+  const weekStart = now - 7 * 24 * 60 * 60 * 1000;
+  const monthStart = now - 30 * 24 * 60 * 60 * 1000;
+  const netOf = (job: (typeof done)[number]) => {
+    const pay = mine.find((item) => item.requestId === job.requestId);
+    return Math.max(0, jobAmount(job) - feeOfJob(jobAmount(job), pay));
+  };
+  const weekNet = done.filter((job) => (job.syncedAt ?? job.createdAt) >= weekStart).reduce((sum, job) => sum + netOf(job), 0);
+  const monthNet = done.filter((job) => (job.syncedAt ?? job.createdAt) >= monthStart).reduce((sum, job) => sum + netOf(job), 0);
+  const weekDays = Array.from({ length: 7 }, (_, index) => {
+    const day = new Date(now);
+    day.setHours(0, 0, 0, 0);
+    day.setDate(day.getDate() - (6 - index));
+    const start = day.getTime();
+    const end = start + 24 * 60 * 60 * 1000;
+    return done
+      .filter((job) => {
+        const stamp = job.syncedAt ?? job.createdAt;
+        return stamp >= start && stamp < end;
+      })
+      .reduce((sum, job) => sum + netOf(job), 0);
+  });
 
   useEffect(() => {
     if (!captain) return;
@@ -83,7 +105,7 @@ export function CaptainEarn() {
         </div>
       </div>
 
-      <EarningsAnalytics mode="captain" weeklyTotal={paid > 0 ? paid : 295000} monthlyTotal={paid > 0 ? paid * 4 : 1250000} />
+      <EarningsAnalytics mode="captain" weeklyTotal={weekNet} monthlyTotal={monthNet} dailyAmounts={weekDays} />
 
       <CaptainEarningsReport jobs={done} payments={mine} />
 

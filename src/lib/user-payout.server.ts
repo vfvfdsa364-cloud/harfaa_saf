@@ -18,6 +18,10 @@ async function roleOf(sql: Sql, phone: string) {
 }
 
 export async function withdrawOwnBalance(data: Request) {
+  const wallet = data.wallet.replace(/\s/g, "");
+  if (!/^07\d{9}$/.test(wallet)) throw new Error("أدخل رقم محفظة استلام صحيح يبدأ بـ 07. لا يُستخدم رقم الهاتف تلقائياً.");
+  if (wallet === data.phone.replace(/\s/g, "")) throw new Error("رقم محفظة السحب يجب أن يُكتب صراحة، ولا يُؤخذ من رقم هاتف الكابتن.");
+  if (!Number.isFinite(data.amount) || data.amount <= 0) throw new Error("مبلغ السحب يجب أن يكون أكبر من صفر.");
   const { getSql, withTransaction } = await import("@/lib/db");
   const sql = await getSql();
   const role = await roleOf(sql, data.phone);
@@ -36,7 +40,35 @@ export async function withdrawOwnBalance(data: Request) {
   return withTransaction((tx) => withdrawCaptain(tx, data));
 }
 
-async function withdrawCustomer(sql: Sql, data: Request) {
+async function ensurePayoutRequests(sql: Sql) {
+  await sql`
+    create table if not exists payout_requests (
+      id text primary key,
+      phone text not null,
+      role text not null,
+      amount integer not null,
+      method text not null,
+      wallet text not null,
+      status text not null,
+      note text not null default '',
+      created_at bigint not null,
+      decided_at bigint not null default 0
+    )
+  `;
+}
+
+async function queuePayout(sql: Sql, data: Request, role: "customer" | "captain") {
+  await ensurePayoutRequests(sql);
+  const id = `user-${data.clientKey}`;
+  const existing = await sql<{ id: string; status: string }>`select id, status from payout_requests where id = ${id} limit 1`;
+  if (existing[0]) return { ok: true as const, duplicate: true as const, status: existing[0].status };
+  const now = Date.now();
+  await sql`
+    insert into payout_requests (id, phone, role, amount, method, wallet, status, note, created_at)
+    values (${id}, ${data.phone}, ${role}, ${data.amount}, ${data.method}, ${data.wallet}, ${"PENDING"}, ${userWithdrawNote(data.method)}, ${now})
+  `;
+  return { ok: true as const, duplicate: false as const, status: "PENDING" as const };
+}
   const { ensureFinanceTables } = await import("@/lib/customer-wallet.server");
   await ensureFinanceTables(sql);
   const id = `user-${data.clientKey}`;
@@ -48,7 +80,13 @@ async function withdrawCustomer(sql: Sql, data: Request) {
   if (existing[0]) return { ok: true as const, duplicate: true as const, spendable };
   const decision = userWithdrawDecision(spendable, data.amount);
   if (!decision.ok) {
-    throw new Error(decision.reason === "over" ? "المبلغ أكبر من رصيدك القابل للسحب." : `الحد الأدنى للسحب ${MIN_USER_WITHDRAW} دينار.`);
+    throw new Error(
+      decision.reason === "over"
+        ? "المبلغ أكبر من رصيدك القابل للسحب."
+        : decision.reason === "zero"
+          ? "مبلغ السحب يجب أن يكون أكبر من صفر."
+          : `الحد الأدنى للسحب ${MIN_USER_WITHDRAW} دينار.`,
+    );
   }
   const now = Date.now();
   const taken = await sql<{ balance: number }>`
@@ -99,7 +137,13 @@ async function withdrawCaptain(sql: Sql, data: Request) {
   if (existing[0]) return { ok: true as const, duplicate: true as const, spendable };
   const decision = userWithdrawDecision(spendable, data.amount);
   if (!decision.ok) {
-    throw new Error(decision.reason === "over" ? "المبلغ أكبر من رصيدك القابل للسحب." : `الحد الأدنى للسحب ${MIN_USER_WITHDRAW} دينار.`);
+    throw new Error(
+      decision.reason === "over"
+        ? "المبلغ أكبر من رصيدك القابل للسحب."
+        : decision.reason === "zero"
+          ? "مبلغ السحب يجب أن يكون أكبر من صفر."
+          : `الحد الأدنى للسحب ${MIN_USER_WITHDRAW} دينار.`,
+    );
   }
   const now = Date.now();
   const taken = await sql<{ balance: number }>`

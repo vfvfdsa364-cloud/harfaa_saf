@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BarChart3, TrendingUp, Calendar, DollarSign, ArrowUpRight } from "lucide-react";
+import { BarChart3, TrendingUp, Calendar, DollarSign } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { iqd } from "@/lib/format";
 
@@ -7,9 +7,9 @@ export type AnalyticsMode = "captain" | "customer";
 
 export function EarningsAnalytics({
   mode = "captain",
-  dailyAmounts = [15000, 32000, 24000, 48000, 60000, 41000, 75000],
-  weeklyTotal = 295000,
-  monthlyTotal = 1250000,
+  dailyAmounts = [0, 0, 0, 0, 0, 0, 0],
+  weeklyTotal = 0,
+  monthlyTotal = 0,
   dark = false,
 }: {
   mode?: AnalyticsMode;
@@ -22,7 +22,7 @@ export function EarningsAnalytics({
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const daysLabels = ["السبت", "الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"];
-  const maxVal = Math.max(...dailyAmounts, 10000);
+  const maxVal = Math.max(...dailyAmounts, 1);
 
   const title = mode === "captain" ? "إحصائيات الأرباح الرسومية" : "إحصائيات الإنفاق والخدمات";
   const desc = mode === "captain" 
@@ -91,8 +91,8 @@ export function EarningsAnalytics({
           <p className="mt-1.5 text-lg font-black tabular-nums text-[#146c36]">
             {iqd(view === "weekly" ? weeklyTotal : Math.round(weeklyTotal / 7))}
           </p>
-          <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-[#146c36]">
-            <ArrowUpRight className="size-3" /> +12.4% عن الاسبوع الماضي
+          <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-stone">
+            من سجل السيرفر
           </span>
         </div>
 
@@ -105,7 +105,7 @@ export function EarningsAnalytics({
             {iqd(monthlyTotal)}
           </p>
           <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-stone">
-            نمو مستقر وموثق
+            {monthlyTotal === 0 ? "صفر حتى الآن" : "محسوب من الحركات"}
           </span>
         </div>
 
@@ -114,9 +114,11 @@ export function EarningsAnalytics({
             <span className={cn("text-xs font-bold", dark ? "text-white/70" : "text-stone")}>كفاءة التحصيل</span>
             <DollarSign className="size-4 text-[#7a5c0a]" />
           </div>
-          <p className="mt-1.5 text-lg font-black tabular-nums text-[#7a5c0a]">99.8%</p>
-          <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-[#146c36]">
-            مضمون عبر المحفظة
+          <p className="mt-1.5 text-lg font-black tabular-nums text-[#7a5c0a]">
+            {weeklyTotal + monthlyTotal === 0 ? "0%" : "—"}
+          </p>
+          <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-stone">
+            لا نسبة وهمية
           </span>
         </div>
       </div>
