@@ -21,22 +21,13 @@ function wrapPg(pg: PGlite): Sql {
   return sql;
 }
 
-test("طلب البطاقة يُقبل بلا صورة ويُحفظ بانتظار التأكيد", async () => {
+test("طلب البطاقة اليدوي توقف ولا يُحفظ", async () => {
   const parsed = parseCardOrder({ phone: "07700000000", amount: 5000, reference: "ZX998877" });
   assert.equal(parsed.image, "");
   assert.equal(parsed.amount, 5000);
-  assert.throws(() => parseCardOrder({ phone: "07700000000", amount: 5000, reference: "ZX998877", image: "not-a-photo" }), /يُسمح بالصور فقط/);
-
   const pg = new PGlite({ parsers: { 20: Number } });
   const sql = wrapPg(pg);
-  const first = await saveCardOrder(sql, parsed.phone, parsed.amount, parsed.reference, parsed.image);
-  assert.match(first.message, /تأكيد/);
-  const rows = await sql<{ status: string; image: string; amount: number; wallet: string }>`
-    select status, image, amount, wallet from card_orders where id = ${first.id}
-  `;
-  assert.equal(rows[0]?.status, "PENDING");
-  assert.equal(rows[0]?.image, "");
-  assert.equal(Number(rows[0]?.amount), 5000);
-  assert.equal(rows[0]?.wallet, "captain");
-  await assert.rejects(saveCardOrder(sql, parsed.phone, 10000, parsed.reference, ""), /مستخدم مسبقاً/);
+  await assert.rejects(saveCardOrder(sql, parsed.phone, parsed.amount, parsed.reference, ""), /توقف/);
+  const tables = await pg.query<{ name: string | null }>("select to_regclass('public.card_orders') as name");
+  assert.equal(tables.rows[0]?.name, null);
 });

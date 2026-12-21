@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { TRIAL_FREE } from "@/lib/app-admin";
-import { VOUCHER_AMOUNTS, WELCOME_CREDIT } from "@/lib/credit";
+import { WELCOME_CREDIT } from "@/lib/credit";
 import {
   computeOnlinePaymentSplit,
   OWNER_COMMISSION_WITHDRAW_NOTE,
@@ -436,38 +436,8 @@ export async function redeemCustomerCardServer(input: { phone: string; code: str
   });
 }
 
-export async function orderCustomerCardServer(input: { phone: string; amount: number; reference: string; deviceKey: string }) {
-  const actor = await verifyCustomerActor(input.phone, input.deviceKey);
-  if (!VOUCHER_AMOUNTS.includes(input.amount as (typeof VOUCHER_AMOUNTS)[number])) {
-    throw new Error("الفئة غير معتمدة");
-  }
-  const reference = input.reference.replace(/\s/g, "").slice(0, 40);
-  if (!/^[A-Za-z0-9-]{6,40}$/.test(reference)) throw new Error("رقم العملية غير صالح");
-  const { getSql } = await import("@/lib/db");
-  const sql = await getSql();
-  await ensureFinanceTables(sql);
-  if (await isTrialFree(sql)) throw new Error("التجربة ما زالت مجانية.");
-  await ensureCustomerCardOrders(sql);
-  const used = await sql<{ id: string }>`
-    select id from card_orders where reference = ${reference}
-    union all
-    select id from customer_wallet_tx where reference = ${reference}
-    union all
-    select id from wallet_logs where reference = ${reference}
-    limit 1
-  `;
-  if (used[0]) throw new Error("رقم العملية هذا مستخدم مسبقاً.");
-  const waiting = await sql<{ n: number }>`
-    select count(*)::int as n from card_orders where phone = ${actor.phone} and status = 'PENDING'
-  `;
-  if (Number(waiting[0]?.n ?? 0) >= 3) throw new Error("عندك ثلاثة طلبات بانتظار التأكيد.");
-  const now = Date.now();
-  const id = `card-${now}-${reference}`.slice(0, 80);
-  await sql`
-    insert into card_orders (id, phone, amount, reference, image, status, code, code_hash, created_at, wallet)
-    values (${id}, ${actor.phone}, ${input.amount}, ${reference}, ${""}, ${"PENDING"}, ${""}, ${""}, ${now}, ${"customer"})
-  `;
-  return { id, message: "تم إرسال طلب البطاقة. الرصيد يزيد في محفظتك بعد تأكيد المالك، من دون رمز قبل التأكيد." };
+export async function orderCustomerCardServer(_input: { phone: string; amount: number; reference: string; deviceKey: string }) {
+  throw new Error("شراء البطاقة بالتحويل اليدوي توقف. الشحن من الدفع أونلاين، أو اكتب رمزاً جاهزاً.");
 }
 
 export async function listCustomerCardsServer(phone: string, deviceKey: string) {

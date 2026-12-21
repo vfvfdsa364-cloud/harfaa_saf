@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { MIN_USER_WITHDRAW, spendableBalance, userWithdrawDecision, userWithdrawNote, type UserPayoutMethod } from "@/lib/user-payout";
+import { MIN_USER_WITHDRAW, quoteWithdraw, spendableBalance, userWithdrawNote, type UserPayoutMethod } from "@/lib/user-payout";
 
 type Sql = Awaited<ReturnType<typeof import("@/lib/db").getSql>>;
 
@@ -10,6 +10,7 @@ type Request = {
   clientKey: string;
   deviceKey: string;
   amount: number;
+  seenFee: number;
 };
 
 async function roleOf(sql: Sql, phone: string) {
@@ -52,22 +53,57 @@ async function ensurePayoutRequests(sql: Sql) {
       status text not null,
       note text not null default '',
       created_at bigint not null,
-      decided_at bigint not null default 0
+      decided_at bigint not null default 0,
+      fee integer not null default 0,
+      payout integer not null default 0
     )
   `;
+  await sql`alter table payout_requests add column if not exists fee integer not null default 0`;
+  await sql`alter table payout_requests add column if not exists payout integer not null default 0`;
 }
 
-async function queuePayout(sql: Sql, data: Request, role: "customer" | "captain") {
+async function withdrawBuckets(sql: Sql, phone: string, role: "customer" | "captain", balance: number, pending: number) {
+  const spendable = spendableBalance(balance, pending);
+  if (role === "customer") return { earned: 0, idle: spendable };
+  await sql`
+    create table if not exists wallet_logs (
+      id text primary key,
+      phone text not null,
+      amount integer not null,
+      kind text not null,
+      reference text not null unique,
+      created_at bigint not null
+    )
+  `;
+  const rows = await sql<{ earned_in: number; withdrawn: number }>`
+    select
+      coalesce(sum(case when kind in ('ONLINE_PAY', 'RATING', 'DISPUTE') then amount else 0 end), 0)::int as earned_in,
+      coalesce(sum(case when kind = 'USER_WITHDRAW' then amount else 0 end), 0)::int as withdrawn
+    from wallet_logs
+    where phone = ${phone}
+  `;
+  const earnedLeft = Math.max(0, Number(rows[0]?.earned_in ?? 0) - Number(rows[0]?.withdrawn ?? 0));
+  const earned = Math.min(spendable, earnedLeft);
+  return { earned, idle: Math.max(0, spendable - earned) };
+}
+
+function withdrawError(reason: string) {
+  if (reason === "over") return "المبلغ أكبر من رصيدك القابل للسحب.";
+  if (reason === "zero") return "مبلغ السحب يجب أن يكون أكبر من صفر.";
+  return `الحد الأدنى للسحب ${MIN_USER_WITHDRAW} دينار.`;
+}
+
+async function queuePayout(sql: Sql, data: Request, role: "customer" | "captain", fee: number, payout: number) {
   await ensurePayoutRequests(sql);
   const id = `user-${data.clientKey}`;
   const existing = await sql<{ id: string; status: string }>`select id, status from payout_requests where id = ${id} limit 1`;
   if (existing[0]) return { ok: true as const, duplicate: true as const, status: existing[0].status };
   const now = Date.now();
   await sql`
-    insert into payout_requests (id, phone, role, amount, method, wallet, status, note, created_at)
-    values (${id}, ${data.phone}, ${role}, ${data.amount}, ${data.method}, ${data.wallet}, ${"PENDING"}, ${userWithdrawNote(data.method)}, ${now})
+    insert into payout_requests (id, phone, role, amount, method, wallet, status, note, created_at, fee, payout)
+    values (${id}, ${data.phone}, ${role}, ${data.amount}, ${data.method}, ${data.wallet}, ${"PENDING"}, ${userWithdrawNote(data.method, fee, payout)}, ${now}, ${fee}, ${payout})
   `;
-  return { ok: true as const, duplicate: false as const, status: "PENDING" as const };
+  return { ok: true as const, duplicate: false as const, status: "PENDING" as const, fee, payout };
 }
 
 async function withdrawCustomer(sql: Sql, data: Request) {
@@ -82,17 +118,11 @@ async function withdrawCustomer(sql: Sql, data: Request) {
   if (!rows[0]) throw new Error("لا يوجد رصيد لهذا الحساب.");
   const pending = Number(rows[0].pending) || 0;
   const balance = Number(rows[0].balance) || 0;
-  if (existing[0]) return { ok: true as const, duplicate: true as const, status: existing[0].status, spendable: spendableBalance(balance, pending), balance, pending };
-  const decision = userWithdrawDecision(spendableBalance(balance, pending), data.amount);
-  if (!decision.ok) {
-    throw new Error(
-      decision.reason === "over"
-        ? "المبلغ أكبر من رصيدك القابل للسحب."
-        : decision.reason === "zero"
-          ? "مبلغ السحب يجب أن يكون أكبر من صفر."
-          : `الحد الأدنى للسحب ${MIN_USER_WITHDRAW} دينار.`,
-    );
-  }
+  if (existing[0]) return { ok: true as const, duplicate: true as const, status: existing[0].status, spendable: spendableBalance(balance, pending), balance, pending, fee: 0, payout: 0 };
+  const split = await withdrawBuckets(sql, data.phone, "customer", balance, pending);
+  const decision = quoteWithdraw({ ...split, amount: data.amount });
+  if (!decision.ok) throw new Error(withdrawError(decision.reason));
+  if (decision.fee !== data.seenFee) throw new Error("الخصم الظاهر تغيّر. راجع الأرقام ثم أكّد السحب.");
   const now = Date.now();
   const held = await sql<{ balance: number; pending: number }>`
     update customer_wallet
@@ -101,8 +131,8 @@ async function withdrawCustomer(sql: Sql, data: Request) {
     returning balance, pending
   `;
   if (!held[0]) throw new Error("المبلغ أكبر من رصيدك القابل للسحب.");
-  await queuePayout(sql, data, "customer");
-  return { ok: true as const, duplicate: false as const, status: "PENDING" as const, spendable: spendableBalance(Number(held[0].balance), Number(held[0].pending)), balance: Number(held[0].balance), pending: Number(held[0].pending) };
+  await queuePayout(sql, data, "customer", decision.fee, decision.payout);
+  return { ok: true as const, duplicate: false as const, status: "PENDING" as const, spendable: spendableBalance(Number(held[0].balance), Number(held[0].pending)), balance: Number(held[0].balance), pending: Number(held[0].pending), fee: decision.fee, payout: decision.payout };
 }
 
 async function withdrawCaptain(sql: Sql, data: Request) {
@@ -117,17 +147,11 @@ async function withdrawCaptain(sql: Sql, data: Request) {
   if (!rows[0]) throw new Error("لا يوجد رصيد لهذا الحساب.");
   const pending = Number(rows[0].pending) || 0;
   const balance = Number(rows[0].balance) || 0;
-  if (existing[0]) return { ok: true as const, duplicate: true as const, status: existing[0].status, spendable: spendableBalance(balance, pending), balance, pending };
-  const decision = userWithdrawDecision(spendableBalance(balance, pending), data.amount);
-  if (!decision.ok) {
-    throw new Error(
-      decision.reason === "over"
-        ? "المبلغ أكبر من رصيدك القابل للسحب."
-        : decision.reason === "zero"
-          ? "مبلغ السحب يجب أن يكون أكبر من صفر."
-          : `الحد الأدنى للسحب ${MIN_USER_WITHDRAW} دينار.`,
-    );
-  }
+  if (existing[0]) return { ok: true as const, duplicate: true as const, status: existing[0].status, spendable: spendableBalance(balance, pending), balance, pending, fee: 0, payout: 0 };
+  const split = await withdrawBuckets(sql, data.phone, "captain", balance, pending);
+  const decision = quoteWithdraw({ ...split, amount: data.amount });
+  if (!decision.ok) throw new Error(withdrawError(decision.reason));
+  if (decision.fee !== data.seenFee) throw new Error("الخصم الظاهر تغيّر. راجع الأرقام ثم أكّد السحب.");
   const now = Date.now();
   const held = await sql<{ balance: number; pending: number }>`
     update captain_wallet
@@ -136,7 +160,7 @@ async function withdrawCaptain(sql: Sql, data: Request) {
     returning balance, pending
   `;
   if (!held[0]) throw new Error("المبلغ أكبر من رصيدك القابل للسحب.");
-  await queuePayout(sql, data, "captain");
+  await queuePayout(sql, data, "captain", decision.fee, decision.payout);
   return {
     ok: true as const,
     duplicate: false as const,
@@ -144,6 +168,8 @@ async function withdrawCaptain(sql: Sql, data: Request) {
     spendable: spendableBalance(Number(held[0].balance), Number(held[0].pending)),
     balance: Number(held[0].balance),
     pending: Number(held[0].pending),
+    fee: decision.fee,
+    payout: decision.payout,
   };
 }
 
@@ -151,22 +177,29 @@ export async function listPayoutRequests() {
   const { requireOwner } = await import("@/lib/owner-guard.server");
   const sql = await requireOwner("payouts");
   await ensurePayoutRequests(sql);
-  const rows = await sql<{ id: string; phone: string; role: string; amount: number; method: string; wallet: string; status: string; created_at: number }>`
-    select id, phone, role, amount, method, wallet, status, created_at
+  const rows = await sql<{ id: string; phone: string; role: string; amount: number; method: string; wallet: string; status: string; created_at: number; fee: number; payout: number }>`
+    select id, phone, role, amount, method, wallet, status, created_at, fee, payout
     from payout_requests
     order by created_at desc
     limit 40
   `;
-  return rows.map((row) => ({
-    id: row.id,
-    phone: row.phone,
-    role: row.role,
-    amount: Number(row.amount),
-    method: row.method,
-    wallet: row.wallet,
-    status: row.status,
-    createdAt: Number(row.created_at),
-  }));
+  return rows.map((row) => {
+    const amount = Number(row.amount);
+    const fee = Number(row.fee) || 0;
+    const payout = Number(row.payout) > 0 ? Number(row.payout) : amount;
+    return {
+      id: row.id,
+      phone: row.phone,
+      role: row.role,
+      amount,
+      fee,
+      payout,
+      method: row.method,
+      wallet: row.wallet,
+      status: row.status,
+      createdAt: Number(row.created_at),
+    };
+  });
 }
 
 export async function decidePayoutRequest(id: string, approve: boolean) {
@@ -237,4 +270,30 @@ export async function decidePayoutRequest(id: string, approve: boolean) {
     if (!approved[0]) throw new Error("طلب السحب تغيّر.");
     return { ok: true as const, status: "APPROVED" as const };
   });
+}
+
+export async function quoteOwnWithdraw(data: { phone: string; deviceKey: string; amount: number }) {
+  const { getSql } = await import("@/lib/db");
+  const sql = await getSql();
+  const role = await roleOf(sql, data.phone);
+  if (role === "customer") {
+    const { verifyCustomerActor, ensureFinanceTables } = await import("@/lib/customer-wallet.server");
+    const actor = await verifyCustomerActor(data.phone, data.deviceKey);
+    if (actor.phone !== data.phone) throw new Error("هذه المحفظة لصاحب الحساب فقط.");
+    await ensureFinanceTables(sql);
+    await sql`alter table customer_wallet add column if not exists pending integer not null default 0`;
+    const rows = await sql<{ balance: number; pending: number }>`select balance, pending from customer_wallet where phone = ${data.phone} limit 1`;
+    const balance = Number(rows[0]?.balance ?? 0);
+    const pending = Number(rows[0]?.pending ?? 0);
+    return quoteWithdraw({ ...(await withdrawBuckets(sql, data.phone, "customer", balance, pending)), amount: data.amount });
+  }
+  if (role !== "captain" && role !== "owner") throw new Error("سجّل دخولك أولاً");
+  const { openCaptain } = await import("@/lib/access.server");
+  const actor = await openCaptain(data.phone, data.deviceKey);
+  if (actor.phone !== data.phone) throw new Error("هذه المحفظة لصاحب الحساب فقط.");
+  await sql`alter table captain_wallet add column if not exists pending integer not null default 0`;
+  const rows = await sql<{ balance: number; pending: number }>`select balance, pending from captain_wallet where phone = ${data.phone} limit 1`;
+  const balance = Number(rows[0]?.balance ?? 0);
+  const pending = Number(rows[0]?.pending ?? 0);
+  return quoteWithdraw({ ...(await withdrawBuckets(sql, data.phone, "captain", balance, pending)), amount: data.amount });
 }

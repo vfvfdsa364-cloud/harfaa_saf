@@ -563,54 +563,13 @@ export function parseCardOrder(input: unknown) {
   return { phone, amount, reference, image: imageRaw ? receiptImage(imageRaw) : "", deviceKey: optionalDeviceOf(input) };
 }
 
-export async function saveCardOrder(sql: Sql, phone: string, amount: number, reference: string, image: string) {
-  await ensureCardOrders(sql);
-  await sql`
-    create table if not exists wallet_logs (
-      id text primary key,
-      phone text not null,
-      amount integer not null,
-      kind text not null,
-      reference text not null unique,
-      created_at bigint not null
-    )
-  `;
-  const now = Date.now();
-  const ref = reference || `auto-${phone}-${now}`;
-  const used = await sql<{ id: string }>`
-    select id from card_orders where reference = ${ref}
-    union all
-    select id from wallet_logs where reference = ${ref}
-    limit 1
-  `;
-  if (used[0]) throw new Error("رقم العملية هذا مستخدم مسبقاً.");
-  const waiting = await sql<{ n: number }>`
-    select count(*)::int as n from card_orders where phone = ${phone} and status = 'PENDING'
-  `;
-  if (Number(waiting[0]?.n ?? 0) >= 3) throw new Error("عندك ثلاثة طلبات بانتظار التأكيد.");
-  const id = `card-${now}-${ref}`.slice(0, 80);
-  await sql`
-    insert into card_orders (id, phone, amount, reference, image, status, code, code_hash, created_at)
-    values (${id}, ${phone}, ${amount}, ${ref}, ${image}, ${"PENDING"}, ${""}, ${""}, ${now})
-  `;
-  const saved = await sql<{ id: string; status: string; amount: number; image: string }>`
-    select id, status, amount, image from card_orders where id = ${id}
-  `;
-  if (!saved[0] || saved[0].status !== "PENDING" || Number(saved[0].amount) !== amount) {
-    throw new Error("تعذر حفظ طلب البطاقة.");
-  }
-  return { id, message: "تم. رصيدك يزيد وحده بعد تأكيد التحويل." };
+export async function saveCardOrder(_sql: Sql, _phone: string, _amount: number, _reference: string, _image: string) {
+  throw new Error("شراء البطاقة بالتحويل اليدوي توقف. الشحن من الدفع أونلاين، أو اكتب رمزاً جاهزاً.");
 }
 
 export const orderCard = createServerFn({ method: "POST" })
   .validator(parseCardOrder)
-  .handler(async ({ data }) => {
-    const actor = await ownWallet(data.phone, data.deviceKey);
-    const { getSql } = await import("@/lib/db");
-    const sql = await getSql();
-    if (await trialOpen(sql)) throw new Error("التجربة ما زالت مجانية.");
-    return saveCardOrder(sql, actor.phone, data.amount, data.reference, data.image);
-  });
+  .handler(async () => saveCardOrder(null as unknown as Sql, "", 0, "", ""));
 
 export const myCardOrders = createServerFn({ method: "POST" })
   .validator((input: unknown) => {

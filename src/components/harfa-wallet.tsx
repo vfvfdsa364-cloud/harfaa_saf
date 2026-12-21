@@ -6,12 +6,11 @@ import { isIraqiPhone } from "@/lib/phone";
 import { useApp } from "@/lib/store";
 import { claimAccountSession } from "@/lib/account";
 import { saveMember } from "@/lib/members";
-import { loadInternalWallet, redeemVoucher, orderCard, myCardOrders } from "@/lib/wallet";
-import { VOUCHER_AMOUNTS } from "@/lib/credit";
+import { loadInternalWallet, redeemVoucher, myCardOrders } from "@/lib/wallet";
 import { startWalletTopup, walletTopupGate } from "@/lib/zaincash";
 import { startAsiaTopup } from "@/lib/asiapay";
 import { USER_PAYOUT_LABEL, type UserPayoutMethod } from "@/lib/user-payout";
-import { withdrawOwnBalance } from "@/lib/user-withdraw";
+import { quoteOwnWithdraw, withdrawOwnBalance } from "@/lib/user-withdraw";
 import { captainDeviceKey } from "@/lib/device-key";
 
 type Card = { id: string; number: string; amount: number; createdAt: number; expiresAt: number };
@@ -48,16 +47,12 @@ export function HarfaWallet() {
   const [payoutWallet, setPayoutWallet] = useState("");
   const [payoutAmount, setPayoutAmount] = useState("");
   const [payoutBusy, setPayoutBusy] = useState(false);
+  const [withdrawQuote, setWithdrawQuote] = useState<{ ok: boolean; reason: string; fee: number; payout: number; earnedPart: number; idlePart: number; rate: number } | null>(null);
   const [cardCode, setCardCode] = useState("");
   const [cardBusy, setCardBusy] = useState(false);
   const [myCards, setMyCards] = useState<Array<{ id: string; amount: number; status: string; code: string; used: boolean; reference: string; createdAt: number }>>([]);
-  const [buyAmount, setBuyAmount] = useState<number>(10000);
-  const [buyRef, setBuyRef] = useState("");
-  const [buyBusy, setBuyBusy] = useState(false);
   const [showMoves, setShowMoves] = useState(false);
   const payoutKey = useRef("");
-  const buyBox = useRef<HTMLDivElement>(null);
-  const buyField = useRef<HTMLInputElement>(null);
   const noteBox = useRef<HTMLParagraphElement>(null);
   const spendable = Math.max(0, balance - pending);
   const moveCount = topups.length + cards.length;
@@ -207,42 +202,26 @@ export function HarfaWallet() {
     noteBox.current?.scrollIntoView({ block: "center" });
   }, [note]);
 
-  function openHarfaBuy() {
-    setNote("");
-    buyBox.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-    window.setTimeout(() => buyField.current?.focus(), 280);
-  }
-
-  async function buyHarfaaCard() {
-    if (buyBusy) return;
-    setBuyBusy(true);
-    setNote("");
-    const reference = buyRef.trim();
-    if (!/^[A-Za-z0-9-]{6,40}$/.test(reference)) {
-      setNote("أدخل رقم العملية بالأرقام الإنجليزية، ٦ خانات على الأقل.");
-      setBuyBusy(false);
+  useEffect(() => {
+    const amount = Math.round(Number(payoutAmount) || 0);
+    if (!registered || amount <= 0) {
+      setWithdrawQuote(null);
       return;
     }
-    try {
-      const phone = own.replace(/\s/g, "");
-      const key = await captainDeviceKey(phone).catch(() => "");
-      if (!key) {
-        setNote("تعذر التحقق من الجهاز.");
-        return;
-      }
-      const result = await orderCard({ data: { phone, amount: buyAmount, reference: buyRef.trim(), deviceKey: key } });
-      setNote(result.message || "تم إرسال طلب البطاقة. سيظهر الرمز بعد تأكيد المالك.");
-      setBuyRef("");
-      try {
-        const mine = await myCardOrders({ data: { phone, deviceKey: key } });
-        setMyCards(mine ?? []);
-      } catch { /* ignore */ }
-    } catch (error) {
-      setNote(error instanceof Error ? error.message : "تعذر إرسال طلب البطاقة.");
-    } finally {
-      setBuyBusy(false);
-    }
-  }
+    let alive = true;
+    const phone = own.replace(/\s/g, "");
+    void captainDeviceKey(phone)
+      .then((key) => (key ? quoteOwnWithdraw({ data: { phone, amount, deviceKey: key } }) : null))
+      .then((row) => {
+        if (alive) setWithdrawQuote(row);
+      })
+      .catch(() => {
+        if (alive) setWithdrawQuote(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [own, payoutAmount, registered]);
 
   async function cashOut() {
     if (payoutBusy) return;
@@ -253,6 +232,10 @@ export function HarfaWallet() {
     }
     if (!/^07\d{9}$/.test(payoutWallet.trim())) {
       setNote("أدخل رقم محفظة الاستلام. لا يُستخدم رقم هاتف الكابتن تلقائياً.");
+      return;
+    }
+    if (!withdrawQuote?.ok) {
+      setNote("انتظر ظهور الخصم قبل التأكيد.");
       return;
     }
     if (!payoutKey.current) payoutKey.current = crypto.randomUUID().replace(/-/g, "");
@@ -269,6 +252,7 @@ export function HarfaWallet() {
           wallet: payoutWallet.trim(),
           clientKey: payoutKey.current,
           deviceKey: key,
+          seenFee: withdrawQuote.fee,
         },
       });
       payoutKey.current = "";
@@ -278,7 +262,9 @@ export function HarfaWallet() {
       setNote(
         row.duplicate
           ? "هذا الطلب مسجّل مرة واحدة. الرصيد لم يُخصم مرتين."
-          : "حُجز المبلغ بانتظار موافقة المالك. لا يُخصم من رصيدك إلا بعد التحويل.",
+          : withdrawQuote.fee > 0
+            ? `حُجز ${dinar(withdrawQuote.earnedPart + withdrawQuote.idlePart)}. الخصم ${dinar(withdrawQuote.fee)} على الشحن غير المستخدم. يصلك ${dinar(withdrawQuote.payout)} بعد موافقة المالك.`
+            : `حُجز ${dinar(withdrawQuote.payout)} بلا خصم لأنه أجر شغل. يصلك المبلغ كاملاً بعد موافقة المالك.`,
       );
     } catch (error) {
       setNote(error instanceof Error ? error.message : "تعذر السحب.");
@@ -315,8 +301,8 @@ export function HarfaWallet() {
           <button type="button" onClick={openPay} className="flex size-14 items-center justify-center rounded-2xl bg-[#1a4f86]" aria-label="تعبئة الرصيد">
             <Plus className="size-7" />
           </button>
-          <button type="button" onClick={openHarfaBuy} className="h-10 rounded-2xl bg-[#7a5c0a] px-3 text-xs font-bold text-white" aria-label="شراء بطاقة حرفة">
-            + بطاقة حرفة
+          <button type="button" onClick={openPay} className="h-10 rounded-2xl bg-[#7a5c0a] px-3 text-xs font-bold text-white" aria-label="شحن أونلاين">
+            + شحن أونلاين
           </button>
         </div>
       </div>
@@ -335,7 +321,7 @@ export function HarfaWallet() {
         )}
         <div className="mt-3 grid gap-2 rounded-2xl bg-white p-3 ring-1 ring-[#146c36]/30">
           <p className="text-sm font-bold text-[#146c36]">بطاقة حرفة</p>
-          <p className="text-xs leading-5 text-stone">اكتب رمز البطاقة التي اشتريتها. الرصيد يزيد فوراً بعد قبول الرمز.</p>
+          <p className="text-xs leading-5 text-stone">اكتب رمز البطاقة الجاهزة فقط. الرصيد يزيد بعد قبول الرمز. لا يوجد تحويل يدوي ولا رقم عملية.</p>
           <input
             value={cardCode}
             dir="ltr"
@@ -352,24 +338,6 @@ export function HarfaWallet() {
           />
           <button type="button" disabled={cardBusy || !/^HRF-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(cardCode)} onClick={() => void addCard()} className="h-12 rounded-xl bg-[#146c36] text-sm font-bold text-white disabled:opacity-50">
             {cardBusy ? "جارٍ الإضافة…" : "إضافة البطاقة"}
-          </button>
-        </div>
-        <div ref={buyBox} className="mt-3 grid gap-2 rounded-2xl bg-white p-3 ring-1 ring-[#7a5c0a]/30">
-          <p className="text-sm font-bold text-[#7a5c0a]">شراء بطاقة حرفة</p>
-          <p className="text-xs leading-5 text-stone">اختر الفئة ثم أدخل رقم عملية التحويل إلى محفظة المالك. يُولَّد الرمز بعد تأكيد المالك فقط.</p>
-          <select value={buyAmount} onChange={(e) => setBuyAmount(Number(e.target.value))} className="h-11 rounded-xl bg-[#f7f5f0] px-3 text-sm font-bold ring-1 ring-line">
-            {VOUCHER_AMOUNTS.map((a) => <option key={a} value={a}>{dinar(a)}</option>)}
-          </select>
-          <input
-            ref={buyField}
-            value={buyRef}
-            dir="ltr"
-            onChange={(e) => setBuyRef(e.target.value.replace(/\s/g, ""))}
-            placeholder="رقم العملية / التحويل"
-            className="h-11 rounded-xl bg-[#f7f5f0] px-3 text-sm ring-1 ring-line"
-          />
-          <button type="button" disabled={buyBusy} onClick={() => void buyHarfaaCard()} className="h-11 rounded-xl bg-[#7a5c0a] text-sm font-bold text-white disabled:opacity-50">
-            {buyBusy ? "جارٍ الإرسال…" : "إرسال طلب البطاقة"}
           </button>
         </div>
         {myCards.length > 0 && (
@@ -443,8 +411,20 @@ export function HarfaWallet() {
           </div>
           <input value={payoutAmount} inputMode="numeric" onChange={(e) => setPayoutAmount(e.target.value.replace(/\D/g, "").slice(0, 9))} placeholder="المبلغ" className="h-11 rounded-xl bg-[#f7f5f0] px-3 text-sm font-bold ring-1 ring-line" />
           <input value={payoutWallet} dir="ltr" onChange={(e) => setPayoutWallet(e.target.value.replace(/\D/g, "").slice(0, 11))} placeholder="07xxxxxxxxx" className="h-11 rounded-xl bg-[#f7f5f0] px-3 text-sm font-bold ring-1 ring-line" />
-          <button type="button" disabled={payoutBusy || spendable < 1000} onClick={() => void cashOut()} className="h-11 rounded-xl bg-[#146c36] text-sm font-bold text-white disabled:opacity-60">
-            {payoutBusy ? "جارٍ إرسال الطلب…" : "طلب سحب"}
+          {withdrawQuote?.ok ? (
+            <p className="rounded-xl bg-[#fff6df] px-3 py-2 text-xs font-bold leading-5 text-[#10233d]">
+              يُحجز {dinar(withdrawQuote.earnedPart + withdrawQuote.idlePart)}.
+              {withdrawQuote.earnedPart > 0 ? ` أجر بلا خصم ${dinar(withdrawQuote.earnedPart)}.` : ""}
+              {withdrawQuote.idlePart > 0 ? ` شحن غير مستخدم ${dinar(withdrawQuote.idlePart)} وخصمه ${dinar(withdrawQuote.fee)} (${withdrawQuote.rate}٪).` : ""}
+              {" "}يصلك {dinar(withdrawQuote.payout)}.
+            </p>
+          ) : payoutAmount ? (
+            <p className="text-xs font-bold text-[#9f1d1d]">اكتب المبلغ وانتظر ظهور الخصم قبل التأكيد.</p>
+          ) : (
+            <p className="text-xs leading-5 text-stone">أجر الشغل يُسحب كاملاً. الشحن غير المستخدم يُخصم منه ٢٪، والرقم يظهر هنا قبل التأكيد.</p>
+          )}
+          <button type="button" disabled={payoutBusy || spendable < 1000 || !withdrawQuote?.ok} onClick={() => void cashOut()} className="h-11 rounded-xl bg-[#146c36] text-sm font-bold text-white disabled:opacity-60">
+            {payoutBusy ? "جارٍ إرسال الطلب…" : withdrawQuote?.ok ? `تأكيد: يصلك ${dinar(withdrawQuote.payout)}` : "طلب سحب"}
           </button>
         </div>
       </div>

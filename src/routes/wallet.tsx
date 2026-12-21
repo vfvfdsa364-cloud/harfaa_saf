@@ -2,16 +2,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ArrowDownLeft, ArrowUpRight, Wallet, X, CheckCircle2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Shell } from "@/components/shell";
-import { myCustomerCards, orderCustomerCard, readCustomerWallet, redeemCustomerCard } from "@/lib/customer-wallet";
+import { myCustomerCards, readCustomerWallet, redeemCustomerCard } from "@/lib/customer-wallet";
 import { deviceKey } from "@/lib/device-key";
-import { VOUCHER_AMOUNTS } from "@/lib/credit";
 import { CUSTOMER_TOPUP_AMOUNTS } from "@/lib/finance-ledger";
 import { iqd } from "@/lib/format";
 import { isIraqiPhone } from "@/lib/phone";
 import { useApp } from "@/lib/store";
 import { startCustomerWalletTopup } from "@/lib/zaincash";
 import { USER_PAYOUT_LABEL, type UserPayoutMethod } from "@/lib/user-payout";
-import { withdrawOwnBalance } from "@/lib/user-withdraw";
+import { quoteOwnWithdraw, withdrawOwnBalance } from "@/lib/user-withdraw";
 import { cn } from "@/lib/cn";
 import { EarningsAnalytics } from "@/components/earnings-analytics";
 
@@ -55,13 +54,11 @@ function CustomerWalletPage() {
   const [payoutWallet, setPayoutWallet] = useState("");
   const [payoutAmount, setPayoutAmount] = useState("");
   const [payoutBusy, setPayoutBusy] = useState(false);
+  const [withdrawQuote, setWithdrawQuote] = useState<{ ok: boolean; fee: number; payout: number; earnedPart: number; idlePart: number; rate: number } | null>(null);
   const payoutKey = useRef("");
   const [cardOpen, setCardOpen] = useState(false);
   const [cardCode, setCardCode] = useState("");
   const [cardBusy, setCardBusy] = useState(false);
-  const [buyAmount, setBuyAmount] = useState<number>(10000);
-  const [buyRef, setBuyRef] = useState("");
-  const [buyBusy, setBuyBusy] = useState(false);
   const [myCards, setMyCards] = useState<Array<{ id: string; amount: number; status: string; code: string; reference: string }>>([]);
 
   const loadWallet = useCallback(async () => {
@@ -83,6 +80,25 @@ function CustomerWalletPage() {
   useEffect(() => {
     void loadWallet();
   }, [loadWallet]);
+
+  useEffect(() => {
+    const amount = Math.round(Number(payoutAmount) || 0);
+    if (!registered || !withdrawOpen || amount <= 0) {
+      setWithdrawQuote(null);
+      return;
+    }
+    let alive = true;
+    void quoteOwnWithdraw({ data: { phone: cleanPhone, amount, deviceKey: deviceKey("customer") } })
+      .then((row) => {
+        if (alive) setWithdrawQuote(row);
+      })
+      .catch(() => {
+        if (alive) setWithdrawQuote(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [cleanPhone, payoutAmount, registered, withdrawOpen]);
 
   const selectedAmount = Math.max(1000, Number(customAmount.replace(/\D/g, "")) || pack);
 
@@ -126,6 +142,10 @@ function CustomerWalletPage() {
       setError("أدخل رقم محفظة الاستلام.");
       return;
     }
+    if (!withdrawQuote?.ok) {
+      setError("انتظر ظهور الخصم قبل التأكيد.");
+      return;
+    }
     if (!payoutKey.current) payoutKey.current = crypto.randomUUID().replace(/-/g, "");
     setPayoutBusy(true);
     setError("");
@@ -139,13 +159,20 @@ function CustomerWalletPage() {
           wallet: payoutWallet.trim(),
           clientKey: payoutKey.current,
           deviceKey: deviceKey("customer"),
+          seenFee: withdrawQuote.fee,
         },
       });
       payoutKey.current = "";
       setPayoutAmount("");
       setPayoutWallet("");
       setWithdrawOpen(false);
-      setNotice(row.duplicate ? "هذا الطلب مسجّل مسبقاً." : "حُجز المبلغ بانتظار موافقة المالك. لن يُخصم من رصيدك إلا بعد التحويل.");
+      setNotice(
+        row.duplicate
+          ? "هذا الطلب مسجّل مسبقاً."
+          : withdrawQuote.fee > 0
+            ? `حُجز ${iqd(withdrawQuote.earnedPart + withdrawQuote.idlePart)}. الخصم ${iqd(withdrawQuote.fee)}. يصلك ${iqd(withdrawQuote.payout)} بعد موافقة المالك.`
+            : `حُجز ${iqd(withdrawQuote.payout)} بلا خصم لأنه أجر شغل. يصلك المبلغ كاملاً بعد موافقة المالك.`,
+      );
       await loadWallet();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "تعذر إتمام السحب.");
@@ -180,29 +207,6 @@ function CustomerWalletPage() {
       setError(reason instanceof Error ? reason.message : "البطاقة لم تُقبل.");
     } finally {
       setCardBusy(false);
-    }
-  }
-
-  async function handleOrderCard() {
-    if (buyBusy) return;
-    if (!registered) {
-      setError("سجّل رقم هاتف عراقي أولاً.");
-      return;
-    }
-    setBuyBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const result = await orderCustomerCard({
-        data: { phone: cleanPhone, amount: buyAmount, reference: buyRef.trim(), deviceKey: deviceKey("customer") },
-      });
-      setBuyRef("");
-      setNotice(result.message);
-      await loadCards();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "تعذر إرسال طلب البطاقة.");
-    } finally {
-      setBuyBusy(false);
     }
   }
 
@@ -270,14 +274,14 @@ function CustomerWalletPage() {
             className="flex h-14 flex-col items-center justify-center rounded-2xl bg-[#7a5c0a] text-sm font-bold text-white shadow-sm"
           >
             <span>دفع بطاقة حرفة</span>
-            <span className="text-[10px] font-medium text-white/80">شحن ثم تحويل</span>
+            <span className="text-[10px] font-medium text-white/80">رمز جاهز</span>
           </button>
         </div>
 
         {cardOpen && (
           <div className="mt-3 grid gap-3 rounded-3xl bg-white p-4 ring-1 ring-[#7a5c0a]/30">
             <p className="text-sm font-bold text-[#7a5c0a]">بطاقة حرفة</p>
-            <p className="text-xs leading-5 text-stone">اكتب الرمز فيزيد رصيدك فوراً، أو أرسل طلب شراء. الرمز لا يُولد قبل تأكيد المالك. التحويل للكابتن يتم من داخل الطلب.</p>
+            <p className="text-xs leading-5 text-stone">اكتب رمز البطاقة الجاهزة فيزيد رصيدك. لا يوجد تحويل يدوي ولا رقم عملية. الشحن الجديد من زر الدفع أونلاين.</p>
             <input
               value={cardCode}
               dir="ltr"
@@ -299,26 +303,6 @@ function CustomerWalletPage() {
               className="h-12 rounded-xl bg-[#146c36] text-sm font-bold text-white disabled:opacity-50"
             >
               {cardBusy ? "جارٍ الإضافة…" : "إضافة البطاقة"}
-            </button>
-            <select value={buyAmount} onChange={(e) => setBuyAmount(Number(e.target.value))} className="h-11 rounded-xl bg-[#f7f5f0] px-3 text-sm font-bold ring-1 ring-line">
-              {VOUCHER_AMOUNTS.map((amount) => (
-                <option key={amount} value={amount}>{iqd(amount)}</option>
-              ))}
-            </select>
-            <input
-              value={buyRef}
-              dir="ltr"
-              onChange={(e) => setBuyRef(e.target.value.replace(/\s/g, ""))}
-              placeholder="رقم العملية / التحويل"
-              className="h-11 rounded-xl bg-[#f7f5f0] px-3 text-sm ring-1 ring-line"
-            />
-            <button
-              type="button"
-              disabled={buyBusy || buyRef.trim().length < 6}
-              onClick={() => void handleOrderCard()}
-              className="h-11 rounded-xl bg-[#7a5c0a] text-sm font-bold text-white disabled:opacity-50"
-            >
-              {buyBusy ? "جارٍ الإرسال…" : "إرسال طلب البطاقة"}
             </button>
             {myCards.length > 0 && (
               <ul className="grid gap-2">
@@ -463,7 +447,7 @@ function CustomerWalletPage() {
               <p className="mt-1 text-xs text-stone">
                 الرصيد القابل للسحب: <span className="font-bold text-[#146c36]">{iqd(Math.max(0, (wallet?.balance ?? 0) - (wallet?.pending ?? 0)))}</span>
               </p>
-              <p className="text-[11px] leading-5 text-stone">الطلب يحجز المبلغ فقط. الخصم يتم بعد موافقة المالك والتحويل.</p>
+              <p className="text-[11px] leading-5 text-stone">أجر الشغل يُسحب كاملاً. الشحن غير المستخدم يُخصم منه ٢٪ قبل التحويل، والرقم يظهر قبل التأكيد.</p>
 
               <div className="mt-4 grid gap-3">
                 <div className="grid grid-cols-2 gap-2">
@@ -502,13 +486,24 @@ function CustomerWalletPage() {
                   />
                 </div>
 
+                {withdrawQuote?.ok ? (
+                  <p className="rounded-xl bg-[#fff6df] px-3 py-2 text-xs font-bold leading-5 text-[#10233d]">
+                    يُحجز {iqd(withdrawQuote.earnedPart + withdrawQuote.idlePart)}.
+                    {withdrawQuote.earnedPart > 0 ? ` أجر بلا خصم ${iqd(withdrawQuote.earnedPart)}.` : ""}
+                    {withdrawQuote.idlePart > 0 ? ` شحن غير مستخدم ${iqd(withdrawQuote.idlePart)} وخصمه ${iqd(withdrawQuote.fee)} (${withdrawQuote.rate}٪).` : ""}
+                    {" "}يصلك {iqd(withdrawQuote.payout)}.
+                  </p>
+                ) : payoutAmount ? (
+                  <p className="text-xs font-bold text-[#9f1d1d]">اكتب المبلغ وانتظر ظهور الخصم قبل التأكيد.</p>
+                ) : null}
+
                 <button
                   type="button"
-                  disabled={payoutBusy || Math.max(0, (wallet?.balance ?? 0) - (wallet?.pending ?? 0)) < 1000}
+                  disabled={payoutBusy || Math.max(0, (wallet?.balance ?? 0) - (wallet?.pending ?? 0)) < 1000 || !withdrawQuote?.ok}
                   onClick={() => void handleWithdraw()}
                   className="mt-2 h-13 w-full rounded-2xl bg-[#146c36] text-sm font-extrabold text-white shadow-md transition-transform active:scale-95 disabled:opacity-50"
                 >
-                  {payoutBusy ? "جارٍ إرسال طلب السحب…" : "تأكيد طلب السحب"}
+                  {payoutBusy ? "جارٍ إرسال طلب السحب…" : withdrawQuote?.ok ? `تأكيد: يصلك ${iqd(withdrawQuote.payout)}` : "تأكيد طلب السحب"}
                 </button>
               </div>
             </div>

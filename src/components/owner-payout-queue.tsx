@@ -53,7 +53,8 @@ export function OwnerPayoutQueue() {
         <div className="mt-3 grid gap-2">
           {rows.map((row) => (
             <article key={row.id} className="rounded-2xl bg-white p-3 ring-1 ring-line">
-              <p className="text-sm font-bold">{row.role === "customer" ? "زبون" : "كابتن"} · {iqd(row.amount)}</p>
+              <p className="text-sm font-bold">{row.role === "customer" ? "زبون" : "كابتن"} · يُحجز {iqd(row.amount)}</p>
+              <p className="text-xs font-bold text-[#146c36]">حوّل له {iqd(row.payout)}{row.fee > 0 ? ` · الخصم ${iqd(row.fee)} يبقى لك` : " · بلا خصم"}</p>
               <p dir="ltr" className="text-xs font-bold">{row.phone} → {row.wallet}</p>
               <p className="text-[11px] text-stone">
                 {isUserPayoutMethod(row.method) ? USER_PAYOUT_LABEL[row.method] : row.method} · {STATUS_LABEL[row.status] ?? row.status}
