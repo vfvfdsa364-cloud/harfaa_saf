@@ -7,20 +7,26 @@ export async function logDisputeServer(_data: { orderId: string; reason: string;
 export async function assertOrderParticipant(sql: Sql, orderId: string, actorPhone: string) {
   const cleanPhone = String(actorPhone ?? "").replace(/\s/g, "");
   if (!cleanPhone) throw new Error("رقم الهاتف غير صالح.");
-  const rows = await sql<{ phone: string; owner_phone: string | null; maker_id: string | null }>`
-    select phone, owner_phone, payload->>'makerId' as maker_id
-    from live_jobs
-    where id = ${orderId}
-    limit 1
-  `.catch(() => []);
+  const rows = await sql<{ phone: string; owner_phone: string | null; payload: string }>`
+    select phone, owner_phone, payload from live_jobs where id = ${orderId} limit 1
+  `;
   const row = rows[0];
-  if (!row) return;
-  const participants = [row.phone, row.owner_phone ?? "", row.maker_id ?? ""]
-    .map((p) => String(p ?? "").replace(/\s/g, ""))
+  if (!row) return { customerPhone: "", captainPhone: "" };
+  let maker = "";
+  try {
+    const payload = JSON.parse(row.payload || "{}") as { makerId?: string };
+    maker = String(payload.makerId ?? "").replace(/\s/g, "");
+  } catch {
+    maker = "";
+  }
+  const customerPhone = String(row.owner_phone || row.phone || "").replace(/\s/g, "");
+  const participants = [row.phone, row.owner_phone ?? "", maker]
+    .map((phone) => String(phone ?? "").replace(/\s/g, ""))
     .filter(Boolean);
   if (participants.length > 0 && !participants.includes(cleanPhone)) {
     throw new Error("غير مصرح لك بالوصول إلى نزاع هذا الطلب.");
   }
+  return { customerPhone, captainPhone: maker };
 }
 
 export async function assertOrderCanCloseServer(tx: Sql, orderId: string) {
@@ -32,10 +38,26 @@ export async function assertOrderCanCloseServer(tx: Sql, orderId: string) {
     select id
     from dispute_cases
     where order_id = ${orderId}
-      and status in ('open', 'under_review', 'frozen')
+      and blocks_order_closure = true
+      and status not in ('RESOLVED', 'CLOSED', 'REJECTED')
     limit 1
-  `.catch(() => []);
+  `;
   if (openDisputes.length > 0) {
     throw new Error("لا يمكن إغلاق الطلب لوجود نزاع مفتوح قيد المراجعة.");
+  }
+}
+
+export async function attemptModifyLockedEvidenceServer(sql: Sql, evidenceId: string, actorPhone: string) {
+  const rows = await sql<{ id: string; dispute_id: string; locked: boolean; approved_at: number }>`
+    select id, dispute_id, locked, approved_at from dispute_evidence where id = ${evidenceId} limit 1
+  `;
+  const row = rows[0];
+  if (!row) throw new Error("الدليل غير موجود.");
+  if (row.locked || Number(row.approved_at) > 0) {
+    await sql`
+      insert into dispute_audit_log (id, dispute_id, actor_role, actor_phone, action, details, created_at)
+      values (${`blk-${row.id}`}, ${row.dispute_id}, ${"customer"}, ${actorPhone}, ${"BLOCKED_EVIDENCE_MUTATION"}, ${"محاولة تعديل دليل محمي"}, ${Date.now()})
+    `;
+    throw new Error("هذه الأدلة محمية ولا يمكن تعديلها أو حذفها.");
   }
 }

@@ -1536,7 +1536,6 @@ export const useApp = create<Store>()(
         if (!base) return;
         const next = { ...base, rating: score, prize, status: "done" as const, syncedAt };
         set({
-          customerWallet: (get().customerWallet ?? 0) + prize,
           requests: get().requests.map((item) =>
             item.id === requestId ? { ...item, customerRating: score, rating: score, status: "done", syncedAt } : item,
           ),
@@ -1553,7 +1552,7 @@ export const useApp = create<Store>()(
         const syncedAt = Date.now();
         const next = { ...job, guestRating: score, prize, syncedAt };
         set({
-          captain: { ...captain, wallet: (captain.wallet ?? 0) + prize },
+          captain,
           captainJobs: get().captainJobs.map((item) => (item.id === job.id ? next : item)),
         });
         shareLive(next);
@@ -1721,7 +1720,7 @@ export const useApp = create<Store>()(
         let jobs = get().captainJobs;
         let requests = get().requests;
         let changed = false;
-        let customerWallet = get().customerWallet ?? 0;
+        const customerWallet = get().customerWallet ?? 0;
         let customerScore = get().customerScore ?? 0;
         let customerVotes = get().customerVotes ?? 0;
         let customerExcellent = get().customerExcellent ?? false;
@@ -1743,15 +1742,10 @@ export const useApp = create<Store>()(
             const closed = status === "done" || status === "cancelled";
             const freshGuest = row.guestRating != null && !request.prizeTaken;
             if (freshGuest && row.guestRating != null) {
-              const prize = ratingPrize(row.guestRating);
               const nextVotes = customerVotes + 1;
               customerScore = customerVotes === 0 ? row.guestRating : (customerScore * customerVotes + row.guestRating) / nextVotes;
               customerVotes = nextVotes;
-              customerWallet += prize;
-              if (!customerExcellent && customerVotes >= 3 && customerScore >= 4.5) {
-                customerWallet += 10000;
-                customerExcellent = true;
-              }
+              if (!customerExcellent && customerVotes >= 3 && customerScore >= 4.5) customerExcellent = true;
             }
             if (
               freshGuest ||
@@ -1927,13 +1921,9 @@ export const useApp = create<Store>()(
               const prev = captainNext.rating ?? 0;
               const score = count === 0 ? stars : (prev * count + stars) / (count + 1);
               const nextCount = count + 1;
-              let wallet = (captainNext.wallet ?? 0) + ratingPrize(stars);
               let excellent = captainNext.excellent ?? false;
-              if (!excellent && nextCount >= 3 && score >= 4.5) {
-                wallet += 10000;
-                excellent = true;
-              }
-              captainNext = { ...captainNext, rating: score, ratingCount: nextCount, wallet, excellent };
+              if (!excellent && nextCount >= 3 && score >= 4.5) excellent = true;
+              captainNext = { ...captainNext, rating: score, ratingCount: nextCount, excellent };
               next.ranked = true;
             }
             if (

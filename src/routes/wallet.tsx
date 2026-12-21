@@ -104,13 +104,14 @@ function CustomerWalletPage() {
   async function handleWithdraw() {
     if (payoutBusy || !registered) return;
     const amt = Math.round(Number(payoutAmount) || 0);
-    const balance = wallet?.balance ?? 0;
+    const pendingHold = wallet?.pending ?? 0;
+    const spendable = Math.max(0, (wallet?.balance ?? 0) - pendingHold);
     if (amt <= 0) {
       setError("أدخل مبلغ السحب المطلوب.");
       return;
     }
-    if (amt > balance) {
-      setError("المبلغ المطلوب يجاوز رصيدك المتاح.");
+    if (amt > spendable) {
+      setError("المبلغ المطلوب يجاوز الرصيد القابل للسحب. المحجوز بانتظار الموافقة لا يُسحب مرة ثانية.");
       return;
     }
     if (!payoutWallet.trim()) {
@@ -136,7 +137,7 @@ function CustomerWalletPage() {
       setPayoutAmount("");
       setPayoutWallet("");
       setWithdrawOpen(false);
-      setNotice(row.duplicate ? "هذا السحب مسجّل مسبقاً." : "تم إرسال طلب السحب بنجاح.");
+      setNotice(row.duplicate ? "هذا الطلب مسجّل مسبقاً." : "حُجز المبلغ بانتظار موافقة المالك. لن يُخصم من رصيدك إلا بعد التحويل.");
       await loadWallet();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "تعذر إتمام السحب.");
@@ -174,8 +175,11 @@ function CustomerWalletPage() {
           </div>
           <div className="mt-5">
             <p className="text-4xl font-black tracking-tight" dir="ltr">
-              {loading && !wallet ? "…" : iqd(wallet?.balance ?? 0)}
+              {loading && !wallet ? "…" : iqd(Math.max(0, (wallet?.balance ?? 0) - (wallet?.pending ?? 0)))}
             </p>
+            {(wallet?.pending ?? 0) > 0 && (
+              <p className="mt-2 text-xs text-white/75">محجوز بانتظار موافقة المالك: {iqd(wallet?.pending ?? 0)}. لا يُخصم إلا بعد التحويل.</p>
+            )}
           </div>
         </div>
 
@@ -323,8 +327,9 @@ function CustomerWalletPage() {
               </div>
 
               <p className="mt-1 text-xs text-stone">
-                الرصيد المتاح للسحب: <span className="font-bold text-[#146c36]">{iqd(wallet?.balance ?? 0)}</span>
+                الرصيد القابل للسحب: <span className="font-bold text-[#146c36]">{iqd(Math.max(0, (wallet?.balance ?? 0) - (wallet?.pending ?? 0)))}</span>
               </p>
+              <p className="text-[11px] leading-5 text-stone">الطلب يحجز المبلغ فقط. الخصم يتم بعد موافقة المالك والتحويل.</p>
 
               <div className="mt-4 grid gap-3">
                 <div className="grid grid-cols-2 gap-2">
@@ -365,7 +370,7 @@ function CustomerWalletPage() {
 
                 <button
                   type="button"
-                  disabled={payoutBusy || (wallet?.balance ?? 0) < 1000}
+                  disabled={payoutBusy || Math.max(0, (wallet?.balance ?? 0) - (wallet?.pending ?? 0)) < 1000}
                   onClick={() => void handleWithdraw()}
                   className="mt-2 h-13 w-full rounded-2xl bg-[#146c36] text-sm font-extrabold text-white shadow-md transition-transform active:scale-95 disabled:opacity-50"
                 >

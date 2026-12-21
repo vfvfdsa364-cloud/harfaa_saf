@@ -1,5 +1,5 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
 // @ts-nocheck
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Bot, ChartColumn, Cloud, CreditCard, Database, Globe, Lock, Mail, MapPin, Radio, Scale, Server, Shield, ShieldCheck, Trash2, UserCheck, UserRound, Wrench } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { approveCaptainFile, banUser, changeOwnerPin, decideDeleteRequest, dropCaptainFile, factoryBackup, factoryReset, factoryWipe, issueDeleteCode, liftBan, listDeleteRequests, memberFile, openDossier, openDossiers, ownerBrief, ownerLogin, ownerLogout, ownerMail, postMail, pruneStorageNow, rejectCaptainFile, sendNotice, setAppPower, setBrandMark, teamDeleteAccount, trashMember, unlockAccountDevices } from "@/lib/control";
@@ -23,6 +23,7 @@ import { OwnerSupportInbox } from "@/components/owner-support-inbox";
 import { OwnerSecurityFortress } from "@/components/owner-security-fortress";
 import { OwnerResidentVerifications } from "@/components/owner-resident-verifications";
 import { OwnerDisputesGuard } from "@/components/owner-disputes-guard";
+import { OwnerPayoutQueue } from "@/components/owner-payout-queue";
 import { OwnerRadioDesk } from "@/components/owner-radio-desk";
 import { ownerIntrusions } from "@/lib/intrusion";
 import { classifyAdminNoticeTone } from "@/lib/admin-notice-tone";
@@ -728,6 +729,7 @@ function OwnerPage() {
       {tab === "pay" && (
         <div className="grid gap-3">
           <OwnerZainCashTreasury />
+          <OwnerPayoutQueue />
           <section className="rounded-3xl bg-paper p-4 text-ink ring-1 ring-line">
             <div className="flex items-center gap-3">
               <span className="grid size-12 place-items-center rounded-2xl bg-gold text-on-gold"><CreditCard className="size-6" /></span>

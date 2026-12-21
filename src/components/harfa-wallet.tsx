@@ -249,8 +249,13 @@ export function HarfaWallet() {
       });
       payoutKey.current = "";
       setPayoutAmount("");
-      setBalance(row.spendable + pending);
-      setNote(row.duplicate ? "هذا السحب مسجّل مرة واحدة." : `سُجّل السحب إلى ${USER_PAYOUT_LABEL[rail]}.`);
+      if (typeof row.balance === "number") setBalance(row.balance);
+      if (typeof row.pending === "number") setPending(row.pending);
+      setNote(
+        row.duplicate
+          ? "هذا الطلب مسجّل مرة واحدة. الرصيد لم يُخصم مرتين."
+          : "حُجز المبلغ بانتظار موافقة المالك. لا يُخصم من رصيدك إلا بعد التحويل.",
+      );
     } catch (error) {
       setNote(error instanceof Error ? error.message : "تعذر السحب.");
     } finally {
@@ -408,7 +413,7 @@ export function HarfaWallet() {
           <input value={payoutAmount} inputMode="numeric" onChange={(e) => setPayoutAmount(e.target.value.replace(/\D/g, "").slice(0, 9))} placeholder="المبلغ" className="h-11 rounded-xl bg-[#f7f5f0] px-3 text-sm font-bold ring-1 ring-line" />
           <input value={payoutWallet} dir="ltr" onChange={(e) => setPayoutWallet(e.target.value.replace(/\D/g, "").slice(0, 11))} placeholder="07xxxxxxxxx" className="h-11 rounded-xl bg-[#f7f5f0] px-3 text-sm font-bold ring-1 ring-line" />
           <button type="button" disabled={payoutBusy || spendable < 1000} onClick={() => void cashOut()} className="h-11 rounded-xl bg-[#146c36] text-sm font-bold text-white disabled:opacity-60">
-            {payoutBusy ? "جارٍ السحب…" : "تأكيد السحب"}
+            {payoutBusy ? "جارٍ إرسال الطلب…" : "طلب سحب"}
           </button>
         </div>
       </div>

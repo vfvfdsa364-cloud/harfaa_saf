@@ -3,7 +3,6 @@ import { BadgeCheck, Bookmark, ChevronRight, Clock, MapPin } from "lucide-react"
 import { ExitMark } from "@/components/exit-mark";
 import { useState, type ReactNode } from "react";
 import { Availability, Monogram, Stars } from "@/components/maker-card";
-import { PayDialog } from "@/components/pay-dialog";
 import { RequestDialog } from "@/components/request-dialog";
 import { Shell } from "@/components/shell";
 import { RegisterCard, useRegistered } from "@/components/register-dialog";
@@ -32,10 +31,8 @@ function MakerPage() {
   const locating = useApp((s) => s.locating);
   const locateError = useApp((s) => s.locateError);
   const [open, setOpen] = useState(false);
-  const [payOpen, setPayOpen] = useState(false);
   const [closed, setClosed] = useState<string[]>([]);
   const registered = useRegistered();
-  const openGate = useApp((s) => s.openGate);
 
   if (!maker || !trade || !city || maker.demo) {
     return (
@@ -54,14 +51,6 @@ function MakerPage() {
         <RegisterCard />
       </Shell>
     );
-  }
-
-  function startPay() {
-    if (!useApp.getState().phone || !registered) {
-      openGate();
-      return;
-    }
-    setPayOpen(true);
   }
 
   async function openMap() {
@@ -171,11 +160,8 @@ function MakerPage() {
             يرد {maker.reply}
           </p>
           <p className="mt-4 text-sm text-stone">
-            ({arNum(maker.reviews)} تقييم). بعد الاتفاق تقدر تدفع للكابتن إلكترونيا ويطلع وصل للطباعة.
+            ({arNum(maker.reviews)} تقييم). الدفع يتم داخل الطلب بعد الاتفاق، لا بوصل محلي.
           </p>
-          <button type="button" onClick={startPay} className="mt-4 h-12 w-full rounded-xl bg-[#1c1712] font-semibold text-on-copper md:hidden">
-            ادفع للكابتن
-          </button>
             </>
           )}
         </div>
@@ -190,9 +176,6 @@ function MakerPage() {
             className="mt-4 h-12 w-full rounded-xl bg-copper font-semibold text-on-copper hover:brightness-95"
           >
             أرسل طلبك
-          </button>
-          <button type="button" onClick={startPay} className="mt-2 h-12 w-full rounded-xl bg-[#1c1712] font-semibold text-on-copper">
-            ادفع للكابتن
           </button>
           <a
             href={telHref(maker.phone)}
@@ -253,7 +236,6 @@ function MakerPage() {
         </div>
       </div>
 
-      <PayDialog open={payOpen} onOpenChange={setPayOpen} maker={maker} tradeName={trade.name} cityName={city.name} />
       <RequestDialog
         open={open}
         onOpenChange={setOpen}

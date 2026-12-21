@@ -267,7 +267,7 @@ export async function requireOwner(action: string) {
     "memberFile", "sendNotice", "trashMember", "card-orders", "reveal-card", "devices", "desk",
     "power", "password", "lock", "intrusion", "roles", "factory", "mail", "storage_prune",
     "shield", "shield-approve", "resident-verifications", "resident-file", "ownerDelete", "disputes", "identity", "radio",
-    "listDeleteRequests", "decideDeleteRequest",
+    "listDeleteRequests", "decideDeleteRequest", "payouts",
   ]);
   if (!allowed.has(action)) {
     setResponseStatus(403);

@@ -219,6 +219,9 @@ export async function readCustomerWalletServer(phoneInput: string, deviceKey: st
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
   const balance = await ensureCustomerWalletRow(sql, actor.phone);
+  await sql`alter table customer_wallet add column if not exists pending integer not null default 0`;
+  const held = await sql<{ pending: number }>`select pending from customer_wallet where phone = ${actor.phone} limit 1`;
+  const pending = Number(held[0]?.pending ?? 0);
 
   const txRows = await sql<{
     id: string;
@@ -269,6 +272,8 @@ export async function readCustomerWalletServer(phoneInput: string, deviceKey: st
   return {
     phone: actor.phone,
     balance,
+    pending,
+    spendable: Math.max(0, balance - pending),
     zainCashNumber: ZAIN_CASH_NUMBER,
     transactions: txRows.map((row) => ({
       id: row.id,

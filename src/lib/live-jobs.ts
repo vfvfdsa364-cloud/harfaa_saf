@@ -587,8 +587,24 @@ export const pushLiveJob = createServerFn({ method: "POST" })
         /* إغلاق البطاقة لا يوقف حفظ الطلب */
       }
     }
-    if (row.status === "done" && row.rating != null && row.rating > 0 && captain && prev?.rating !== row.rating) {
-      void syncCaptainRank(sql, captain, row.tradeId).catch(() => undefined);
+    if (row.status === "done" && row.rating != null && row.rating > 0 && captain) {
+      await creditRatingPrize(sql, {
+        jobId: row.id,
+        stars: row.rating,
+        captainPhone: captain,
+        customerPhone: String(row.phone ?? "").replace(/\s/g, ""),
+        kind: "rating",
+      });
+      if (prev?.rating !== row.rating) void syncCaptainRank(sql, captain, row.tradeId).catch(() => undefined);
+    }
+    if (row.status === "done" && row.guestRating != null && row.guestRating > 0 && captain) {
+      await creditRatingPrize(sql, {
+        jobId: row.id,
+        stars: row.guestRating,
+        captainPhone: captain,
+        customerPhone: String(row.phone ?? "").replace(/\s/g, ""),
+        kind: "guest",
+      });
     }
     const fresh = row.status === "new" && (!prev || prev.status !== "new");
     const changed = !prev || prev.status !== row.status || prev.stage !== row.stage || prev.quote !== row.quote || prev.entry !== row.entry || Boolean(prev.closing) !== Boolean(row.closing);
@@ -735,6 +751,68 @@ export const pulseLive = createServerFn({ method: "POST" })
     await sql`update live_jobs set payload = ${JSON.stringify(prev)}, updated_at = ${prev.updatedAt} where id = ${data.id} and status <> 'cancelled'`;
     return { ok: true as const };
   });
+
+async function creditRatingPrize(
+  _sql: Awaited<ReturnType<typeof import("@/lib/db").getSql>>,
+  input: { jobId: string; stars: number; captainPhone: string; customerPhone: string; kind: "rating" | "guest" },
+) {
+  const stars = Math.round(Number(input.stars) || 0);
+  const amount = stars >= 5 ? 5000 : stars === 4 ? 2500 : stars === 3 ? 1000 : 0;
+  if (amount <= 0) return;
+  const now = Date.now();
+  const captain = input.captainPhone.replace(/\s/g, "");
+  const customer = input.customerPhone.replace(/\s/g, "");
+  const captainRef = input.kind === "rating" ? `rate-cap-${input.jobId}` : `guest-cap-${input.jobId}`;
+  const customerRef = input.kind === "rating" ? `rate-cus-${input.jobId}` : `guest-cus-${input.jobId}`;
+  const { getSql, withTransaction } = await import("@/lib/db");
+  const { ensureFinanceTables } = await import("@/lib/customer-wallet.server");
+  const base = await getSql();
+  await ensureFinanceTables(base);
+  await base`
+    create table if not exists wallet_logs (
+      id text primary key,
+      phone text not null,
+      amount integer not null,
+      kind text not null,
+      reference text not null unique,
+      created_at bigint not null
+    )
+  `;
+  await base`alter table wallet_logs add column if not exists note text not null default ''`;
+  await withTransaction(async (tx) => {
+    if (/^07\d{9}$/.test(captain)) {
+      await tx`
+        insert into captain_wallet (phone, balance, updated_at)
+        values (${captain}, ${0}, ${now})
+        on conflict (phone) do nothing
+      `;
+      const logged = await tx<{ id: string }>`
+        insert into wallet_logs (id, phone, amount, kind, reference, created_at, note)
+        values (${captainRef}, ${captain}, ${amount}, ${"RATING"}, ${captainRef}, ${now}, ${"مكافأة تقييم"})
+        on conflict (reference) do nothing
+        returning id
+      `;
+      if (logged[0]) {
+        await tx`update captain_wallet set balance = balance + ${amount}, updated_at = ${now} where phone = ${captain}`;
+      }
+    }
+    if (/^07\d{9}$/.test(customer)) {
+      await tx`
+        insert into customer_wallet (phone, balance, updated_at)
+        values (${customer}, ${0}, ${now})
+        on conflict (phone) do nothing
+      `;
+      const seen = await tx<{ id: string }>`select id from customer_wallet_tx where reference = ${customerRef} limit 1`;
+      if (!seen[0]) {
+        await tx`
+          insert into customer_wallet_tx (id, phone, amount, kind, counter_phone, job_id, reference, note, created_at)
+          values (${customerRef}, ${customer}, ${amount}, ${"RATING"}, ${""}, ${input.jobId}, ${customerRef}, ${"مكافأة تقييم"}, ${now})
+        `;
+        await tx`update customer_wallet set balance = balance + ${amount}, updated_at = ${now} where phone = ${customer}`;
+      }
+    }
+  });
+}
 
 async function syncCaptainRank(sql: Awaited<ReturnType<typeof import("@/lib/db").getSql>>, phone: string, tradeId: string) {
   const rows = await sql<{ rating: number; payload: string }>`select rating, payload from live_jobs where rating > 0 limit 300`.catch(() => []);

@@ -19,3 +19,22 @@ export const withdrawOwnBalance = createServerFn({ method: "POST" })
     const { withdrawOwnBalance: run } = await import("./user-payout.server");
     return run(data);
   });
+
+export const listOwnerPayouts = createServerFn({ method: "POST" })
+  .validator(() => ({}))
+  .handler(async () => {
+    const { listPayoutRequests } = await import("./user-payout.server");
+    return listPayoutRequests();
+  });
+
+export const decideOwnerPayout = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const row = (input ?? {}) as { id?: string; approve?: boolean };
+    const id = String(row.id ?? "").slice(0, 80);
+    if (id.length < 4) throw new Error("طلب السحب غير موجود");
+    return { id, approve: Boolean(row.approve) };
+  })
+  .handler(async ({ data }) => {
+    const { decidePayoutRequest } = await import("./user-payout.server");
+    return decidePayoutRequest(data.id, data.approve);
+  });
