@@ -184,7 +184,11 @@ function CustomerWalletPage() {
   }
 
   async function handleOrderCard() {
-    if (buyBusy || !registered) return;
+    if (buyBusy) return;
+    if (!registered) {
+      setError("سجّل رقم هاتف عراقي أولاً.");
+      return;
+    }
     setBuyBusy(true);
     setError("");
     setNotice("");

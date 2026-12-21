@@ -56,6 +56,9 @@ export function HarfaWallet() {
   const [buyBusy, setBuyBusy] = useState(false);
   const [showMoves, setShowMoves] = useState(false);
   const payoutKey = useRef("");
+  const buyBox = useRef<HTMLDivElement>(null);
+  const buyField = useRef<HTMLInputElement>(null);
+  const noteBox = useRef<HTMLParagraphElement>(null);
   const spendable = Math.max(0, balance - pending);
   const moveCount = topups.length + cards.length;
   const shownTopups = showMoves ? topups : topups.slice(0, 3);
@@ -199,10 +202,27 @@ export function HarfaWallet() {
     }
   }
 
+  useEffect(() => {
+    if (!note) return;
+    noteBox.current?.scrollIntoView({ block: "center" });
+  }, [note]);
+
+  function openHarfaBuy() {
+    setNote("");
+    buyBox.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    window.setTimeout(() => buyField.current?.focus(), 280);
+  }
+
   async function buyHarfaaCard() {
     if (buyBusy) return;
     setBuyBusy(true);
     setNote("");
+    const reference = buyRef.trim();
+    if (!/^[A-Za-z0-9-]{6,40}$/.test(reference)) {
+      setNote("أدخل رقم العملية بالأرقام الإنجليزية، ٦ خانات على الأقل.");
+      setBuyBusy(false);
+      return;
+    }
     try {
       const phone = own.replace(/\s/g, "");
       const key = await captainDeviceKey(phone).catch(() => "");
@@ -295,7 +315,7 @@ export function HarfaWallet() {
           <button type="button" onClick={openPay} className="flex size-14 items-center justify-center rounded-2xl bg-[#1a4f86]" aria-label="تعبئة الرصيد">
             <Plus className="size-7" />
           </button>
-          <button type="button" onClick={() => setNote("اختر الفئة وأدخل رقم عملية التحويل في قسم «شراء بطاقة حرفة» أدناه. يُولَّد الرمز بعد تأكيد المالك فقط.")} className="h-10 rounded-2xl bg-[#7a5c0a] px-3 text-xs font-bold text-white" aria-label="شراء بطاقة حرفة">
+          <button type="button" onClick={openHarfaBuy} className="h-10 rounded-2xl bg-[#7a5c0a] px-3 text-xs font-bold text-white" aria-label="شراء بطاقة حرفة">
             + بطاقة حرفة
           </button>
         </div>
@@ -308,6 +328,11 @@ export function HarfaWallet() {
             {pending > 0 && <span className="block text-xs text-stone">معلق {dinar(pending)}</span>}
           </span>
         </div>
+        {note && (
+          <p ref={noteBox} role="status" className="mt-3 rounded-2xl bg-[#fff6df] px-3 py-2 text-sm font-bold text-[#10233d]">
+            {note}
+          </p>
+        )}
         <div className="mt-3 grid gap-2 rounded-2xl bg-white p-3 ring-1 ring-[#146c36]/30">
           <p className="text-sm font-bold text-[#146c36]">بطاقة حرفة</p>
           <p className="text-xs leading-5 text-stone">اكتب رمز البطاقة التي اشتريتها. الرصيد يزيد فوراً بعد قبول الرمز.</p>
@@ -329,20 +354,21 @@ export function HarfaWallet() {
             {cardBusy ? "جارٍ الإضافة…" : "إضافة البطاقة"}
           </button>
         </div>
-        <div className="mt-3 grid gap-2 rounded-2xl bg-white p-3 ring-1 ring-[#7a5c0a]/30">
+        <div ref={buyBox} className="mt-3 grid gap-2 rounded-2xl bg-white p-3 ring-1 ring-[#7a5c0a]/30">
           <p className="text-sm font-bold text-[#7a5c0a]">شراء بطاقة حرفة</p>
           <p className="text-xs leading-5 text-stone">اختر الفئة ثم أدخل رقم عملية التحويل إلى محفظة المالك. يُولَّد الرمز بعد تأكيد المالك فقط.</p>
           <select value={buyAmount} onChange={(e) => setBuyAmount(Number(e.target.value))} className="h-11 rounded-xl bg-[#f7f5f0] px-3 text-sm font-bold ring-1 ring-line">
             {VOUCHER_AMOUNTS.map((a) => <option key={a} value={a}>{dinar(a)}</option>)}
           </select>
           <input
+            ref={buyField}
             value={buyRef}
             dir="ltr"
             onChange={(e) => setBuyRef(e.target.value.replace(/\s/g, ""))}
             placeholder="رقم العملية / التحويل"
             className="h-11 rounded-xl bg-[#f7f5f0] px-3 text-sm ring-1 ring-line"
           />
-          <button type="button" disabled={buyBusy || buyRef.trim().length < 6} onClick={() => void buyHarfaaCard()} className="h-11 rounded-xl bg-[#7a5c0a] text-sm font-bold text-white disabled:opacity-50">
+          <button type="button" disabled={buyBusy} onClick={() => void buyHarfaaCard()} className="h-11 rounded-xl bg-[#7a5c0a] text-sm font-bold text-white disabled:opacity-50">
             {buyBusy ? "جارٍ الإرسال…" : "إرسال طلب البطاقة"}
           </button>
         </div>
@@ -368,7 +394,6 @@ export function HarfaWallet() {
             </ul>
           </div>
         )}
-        {note && <p className="mt-3 text-sm font-bold text-[#10233d]">{note}</p>}
         {moveCount === 0 ? (
           <p className="mt-3 text-sm text-stone">لا عمليات مالية بعد.</p>
         ) : (
