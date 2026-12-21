@@ -298,11 +298,8 @@ export function HarfaWallet() {
           <p className="mt-1 text-xs text-white/70">مكافأة ٥٠٬٠٠٠ دينار للكابتن مرة واحدة</p>
         </div>
         <div className="flex flex-col items-end gap-2">
-          <button type="button" onClick={openPay} className="flex size-14 items-center justify-center rounded-2xl bg-[#1a4f86]" aria-label="تعبئة الرصيد">
-            <Plus className="size-7" />
-          </button>
-          <button type="button" onClick={openPay} className="h-10 rounded-2xl bg-[#7a5c0a] px-3 text-xs font-bold text-white" aria-label="شحن أونلاين">
-            + شحن أونلاين
+          <button type="button" onClick={openPay} className="plus-gleam flex size-14 items-center justify-center rounded-2xl" aria-label="تعبئة الرصيد">
+            <Plus className="relative z-10 size-7" />
           </button>
         </div>
       </div>
