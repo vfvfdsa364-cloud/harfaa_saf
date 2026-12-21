@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowDownLeft, ArrowUpRight, Plus, Wallet, X, CheckCircle2 } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Wallet, X, CheckCircle2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Shell } from "@/components/shell";
-import { readCustomerWallet } from "@/lib/customer-wallet";
+import { myCustomerCards, orderCustomerCard, readCustomerWallet, redeemCustomerCard } from "@/lib/customer-wallet";
 import { deviceKey } from "@/lib/device-key";
+import { VOUCHER_AMOUNTS } from "@/lib/credit";
 import { CUSTOMER_TOPUP_AMOUNTS } from "@/lib/finance-ledger";
 import { iqd } from "@/lib/format";
 import { isIraqiPhone } from "@/lib/phone";
@@ -55,6 +56,13 @@ function CustomerWalletPage() {
   const [payoutAmount, setPayoutAmount] = useState("");
   const [payoutBusy, setPayoutBusy] = useState(false);
   const payoutKey = useRef("");
+  const [cardOpen, setCardOpen] = useState(false);
+  const [cardCode, setCardCode] = useState("");
+  const [cardBusy, setCardBusy] = useState(false);
+  const [buyAmount, setBuyAmount] = useState<number>(10000);
+  const [buyRef, setBuyRef] = useState("");
+  const [buyBusy, setBuyBusy] = useState(false);
+  const [myCards, setMyCards] = useState<Array<{ id: string; amount: number; status: string; code: string; reference: string }>>([]);
 
   const loadWallet = useCallback(async () => {
     if (!registered) return;
@@ -146,6 +154,54 @@ function CustomerWalletPage() {
     }
   }
 
+  async function loadCards() {
+    if (!registered) return;
+    try {
+      const rows = await myCustomerCards({ data: { phone: cleanPhone, deviceKey: deviceKey("customer") } });
+      setMyCards(rows ?? []);
+    } catch {
+      setMyCards([]);
+    }
+  }
+
+  async function handleRedeemCard() {
+    if (cardBusy || !registered) return;
+    setCardBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const row = await redeemCustomerCard({
+        data: { phone: cleanPhone, code: cardCode, deviceKey: deviceKey("customer") },
+      });
+      setCardCode("");
+      setNotice(`أُضيفت بطاقة حرفة: ${iqd(row.added)}. يمكنك تحويل المبلغ للكابتن من الطلب.`);
+      await loadWallet();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "البطاقة لم تُقبل.");
+    } finally {
+      setCardBusy(false);
+    }
+  }
+
+  async function handleOrderCard() {
+    if (buyBusy || !registered) return;
+    setBuyBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await orderCustomerCard({
+        data: { phone: cleanPhone, amount: buyAmount, reference: buyRef.trim(), deviceKey: deviceKey("customer") },
+      });
+      setBuyRef("");
+      setNotice(result.message);
+      await loadCards();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "تعذر إرسال طلب البطاقة.");
+    } finally {
+      setBuyBusy(false);
+    }
+  }
+
   return (
     <Shell>
       <div className="mx-auto max-w-lg px-4 py-6 font-sans antialiased" dir="rtl">
@@ -188,30 +244,104 @@ function CustomerWalletPage() {
           <button
             type="button"
             onClick={() => {
+              setCardOpen(false);
               setTopupOpen(true);
               setNotice("");
               setError("");
             }}
-            className="flex h-13 items-center justify-center gap-2 rounded-2xl bg-[#146c36] text-sm font-bold text-white shadow-sm transition-transform active:scale-95"
+            className="flex h-14 flex-col items-center justify-center rounded-2xl bg-[#10233d] text-sm font-bold text-white shadow-sm"
           >
-            <Plus className="size-5" />
-            <span>شحن الرصيد</span>
+            <span>الدفع أونلاين</span>
+            <span className="text-[10px] font-medium text-white/70">شحن زين كاش</span>
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTopupOpen(false);
+              setCardOpen((open) => !open);
+              setNotice("");
+              setError("");
+              void loadCards();
+            }}
+            className="flex h-14 flex-col items-center justify-center rounded-2xl bg-[#7a5c0a] text-sm font-bold text-white shadow-sm"
+          >
+            <span>دفع بطاقة حرفة</span>
+            <span className="text-[10px] font-medium text-white/80">شحن ثم تحويل</span>
+          </button>
+        </div>
 
-          {isCaptainOrProvider ? (
+        {cardOpen && (
+          <div className="mt-3 grid gap-3 rounded-3xl bg-white p-4 ring-1 ring-[#7a5c0a]/30">
+            <p className="text-sm font-bold text-[#7a5c0a]">بطاقة حرفة</p>
+            <p className="text-xs leading-5 text-stone">اكتب الرمز فيزيد رصيدك فوراً، أو أرسل طلب شراء. الرمز لا يُولد قبل تأكيد المالك. التحويل للكابتن يتم من داخل الطلب.</p>
+            <input
+              value={cardCode}
+              dir="ltr"
+              autoCapitalize="characters"
+              onChange={(event) => {
+                const clean = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+                const body = clean.startsWith("HRF") ? clean.slice(3) : clean;
+                const left = body.slice(0, 4);
+                const right = body.slice(4, 8);
+                setCardCode(left ? `HRF-${left}${right ? `-${right}` : ""}` : "");
+              }}
+              placeholder="HRF-XXXX-XXXX"
+              className="h-12 rounded-xl bg-[#f7f5f0] px-3 text-center text-base font-bold tracking-wide ring-1 ring-line"
+            />
             <button
               type="button"
-              onClick={() => {
-                setWithdrawOpen(true);
-                setNotice("");
-                setError("");
-              }}
-              className="flex h-13 items-center justify-center gap-2 rounded-2xl bg-white text-sm font-bold text-[#10233d] ring-1 ring-line shadow-sm transition-transform active:scale-95"
+              disabled={cardBusy || !/^HRF-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(cardCode)}
+              onClick={() => void handleRedeemCard()}
+              className="h-12 rounded-xl bg-[#146c36] text-sm font-bold text-white disabled:opacity-50"
             >
-              <span>سحب الرصيد</span>
+              {cardBusy ? "جارٍ الإضافة…" : "إضافة البطاقة"}
             </button>
-          ) : null}
-        </div>
+            <select value={buyAmount} onChange={(e) => setBuyAmount(Number(e.target.value))} className="h-11 rounded-xl bg-[#f7f5f0] px-3 text-sm font-bold ring-1 ring-line">
+              {VOUCHER_AMOUNTS.map((amount) => (
+                <option key={amount} value={amount}>{iqd(amount)}</option>
+              ))}
+            </select>
+            <input
+              value={buyRef}
+              dir="ltr"
+              onChange={(e) => setBuyRef(e.target.value.replace(/\s/g, ""))}
+              placeholder="رقم العملية / التحويل"
+              className="h-11 rounded-xl bg-[#f7f5f0] px-3 text-sm ring-1 ring-line"
+            />
+            <button
+              type="button"
+              disabled={buyBusy || buyRef.trim().length < 6}
+              onClick={() => void handleOrderCard()}
+              className="h-11 rounded-xl bg-[#7a5c0a] text-sm font-bold text-white disabled:opacity-50"
+            >
+              {buyBusy ? "جارٍ الإرسال…" : "إرسال طلب البطاقة"}
+            </button>
+            {myCards.length > 0 && (
+              <ul className="grid gap-2">
+                {myCards.slice(0, 3).map((card) => (
+                  <li key={card.id} className="flex items-center justify-between rounded-xl bg-sand/40 px-3 py-2 text-xs">
+                    <span className="font-bold">{iqd(card.amount)}</span>
+                    <span className="text-stone">{card.status === "PENDING" ? "بانتظار التأكيد" : card.code ? card.code : "تمت"}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {isCaptainOrProvider ? (
+          <button
+            type="button"
+            onClick={() => {
+              setWithdrawOpen(true);
+              setNotice("");
+              setError("");
+            }}
+            className="mt-3 flex h-12 w-full items-center justify-center rounded-2xl bg-white text-sm font-bold text-[#10233d] ring-1 ring-line"
+          >
+            سحب الرصيد
+          </button>
+        ) : null}
 
         {/* Graphical Earnings & Spending Analytics */}
         <EarningsAnalytics mode={isCaptainOrProvider ? "captain" : "customer"} />

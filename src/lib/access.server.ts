@@ -1406,24 +1406,26 @@ export async function openDeviceForPayment(phone: string, deviceKey: string) {
 }
 
 export async function lockAccountToDevice(data: { phone: string; deviceKey: string }) {
-  const { readDeviceLockEnabled } = await import("@/lib/app-power.server");
-  if (!(await readDeviceLockEnabled())) {
-    throw new Error("تم حذف خيار تأمين الحساب على هذا الجهاز من قِبل الإدارة.");
-  }
   const sql = await db();
   const phone = cleanPhone(data.phone);
   const keyHash = hashValue(validKey(data.deviceKey));
+  const members = await sql<{ role: string; trashed_at: number | null }>`select role, trashed_at from members where phone = ${phone} limit 1`;
+  const member = members[0];
+  if (!member || member.trashed_at) throw new Error("حُذفت معلوماتك. حدّثها وأعد إرسال الاستمارة إلى فريق حرفة حتى يُفتح التطبيق.");
+  const role: Role = member.role === "captain" ? "captain" : member.role === "owner" ? "owner" : "customer";
+  if (role !== "customer") {
+    const { readDeviceLockEnabled } = await import("@/lib/app-power.server");
+    if (!(await readDeviceLockEnabled())) {
+      throw new Error("تم حذف خيار تأمين الحساب على هذا الجهاز من قِبل الإدارة.");
+    }
+  }
   const devices = await sql<{ revoked_at: number | null }>`
     select revoked_at from signed_devices where phone = ${phone} and key_hash = ${keyHash} limit 1
   `;
   if (!devices[0] || devices[0].revoked_at) throw new Error("هذا الجهاز غير معتمد على الحساب.");
-  const members = await sql<{ role: string; trashed_at: number | null }>`select role, trashed_at from members where phone = ${phone} limit 1`;
-  const member = members[0];
-  if (!member || member.trashed_at) throw new Error("حُذفت معلوماتك. حدّثها وأعد إرسال الاستمارة إلى فريق حرفة حتى يُفتح التطبيق.");
   const now = Date.now();
   await sql`update signed_devices set revoked_at = ${now} where phone = ${phone} and key_hash <> ${keyHash} and revoked_at is null`;
   await sql`update account_sessions set revoked_at = ${now} where phone = ${phone} and (device_hash is null or device_hash <> ${keyHash}) and revoked_at is null`;
-  const role: Role = member.role === "captain" ? "captain" : member.role === "owner" ? "owner" : "customer";
   await issueSession(sql, phone, role === "owner" ? "captain" : role, keyHash);
   return { ok: true as const };
 }
@@ -1523,11 +1525,15 @@ export async function checkAccountSessionStatus(data: { phone: string; deviceKey
 export async function ownerLockAccount(data: { phone: string }) {
   const { requireOwner } = await import("@/lib/owner-guard.server");
   const sql = await requireOwner("lock");
-  const { readDeviceLockEnabled } = await import("@/lib/app-power.server");
-  if (!(await readDeviceLockEnabled())) {
-    throw new Error("تم حذف خيار تأمين الحساب على هذا الجهاز من قِبل الإدارة.");
-  }
   const phone = cleanPhone(data.phone);
+  const members = await sql<{ role: string; trashed_at: number | null }>`
+    select role, trashed_at from members where phone = ${phone} limit 1
+  `;
+  const member = members[0];
+  if (!member || member.trashed_at) throw new Error("الحساب غير نشط أو محذوف.");
+  if (member.role === "captain" || member.role === "owner") {
+    throw new Error("تأمين الحساب هذا للعملاء فقط.");
+  }
   const now = Date.now();
   await sql`update signed_devices set revoked_at = ${now} where phone = ${phone} and revoked_at is null`;
   await sql`update account_sessions set revoked_at = ${now} where phone = ${phone} and revoked_at is null`;

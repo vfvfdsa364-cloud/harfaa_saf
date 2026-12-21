@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { TRIAL_FREE } from "@/lib/app-admin";
-import { WELCOME_CREDIT } from "@/lib/credit";
+import { VOUCHER_AMOUNTS, WELCOME_CREDIT } from "@/lib/credit";
 import {
   computeOnlinePaymentSplit,
   OWNER_COMMISSION_WITHDRAW_NOTE,
@@ -196,6 +196,45 @@ export async function creditCustomerWalletOnce(
   return true;
 }
 
+export async function creditCustomerCardOnce(
+  sql: Sql,
+  phone: string,
+  amount: number,
+  reference: string,
+) {
+  await ensureFinanceTables(sql);
+  const cleanPhone = phone.replace(/\s/g, "");
+  const cleanAmount = Math.round(Number(amount) || 0);
+  if (!/^07\d{9}$/.test(cleanPhone) || cleanAmount <= 0) return false;
+  const txRef = reference.slice(0, 100);
+  const existing = await sql<{ id: string }>`
+    select id from customer_wallet_tx where reference = ${txRef} limit 1
+  `;
+  if (existing[0]) return false;
+  const now = Date.now();
+  await ensureCustomerWalletRow(sql, cleanPhone);
+  await sql`alter table customer_wallet add column if not exists pending integer not null default 0`;
+  await sql`
+    insert into customer_wallet_tx (id, phone, amount, kind, counter_phone, job_id, reference, note, created_at)
+    values (
+      ${`ctx-${randomUUID().slice(0, 16)}`},
+      ${cleanPhone},
+      ${cleanAmount},
+      ${"CARD"},
+      ${""},
+      ${""},
+      ${txRef},
+      ${"شحن بطاقة حرفة"},
+      ${now}
+    )
+  `;
+  await sql`
+    update customer_wallet set balance = balance + ${cleanAmount}, updated_at = ${now}
+    where phone = ${cleanPhone}
+  `;
+  return true;
+}
+
 export async function verifyCustomerActor(phoneInput: string, deviceKey: string) {
   const clean = phoneInput.replace(/\s/g, "");
   if (!/^07\d{9}$/.test(clean)) throw new Error("سجّل رقم هاتف عراقي أولاً.");
@@ -346,6 +385,109 @@ export async function submitCustomerReceiptServer(input: {
     id,
     message: "تم إرسال وصل التحويل إلى لوحة المالك. سيُضاف الرصيد إلى محفظتك فور التأكيد.",
   };
+}
+
+async function ensureCustomerCardOrders(sql: Sql) {
+  await sql`
+    create table if not exists card_orders (
+      id text primary key,
+      phone text not null,
+      amount integer not null,
+      reference text not null unique,
+      image text not null,
+      status text not null default 'PENDING',
+      code text not null default '',
+      code_hash text not null default '',
+      created_at bigint not null
+    )
+  `;
+  await sql`alter table card_orders add column if not exists code text not null default ''`;
+  await sql`alter table card_orders add column if not exists code_hash text not null default ''`;
+  await sql`alter table card_orders add column if not exists wallet text not null default 'captain'`;
+}
+
+export async function redeemCustomerCardServer(input: { phone: string; code: string; deviceKey: string }) {
+  const actor = await verifyCustomerActor(input.phone, input.deviceKey);
+  const { withTransaction } = await import("@/lib/db");
+  const hash = createHash("sha256").update(`hirfa-voucher:${input.code}`).digest("hex");
+  return withTransaction(async (sql) => {
+    await sql`
+      create table if not exists credit_vouchers (
+        code_hash text primary key,
+        amount integer not null,
+        created_at bigint not null,
+        used_by text not null default '',
+        used_at bigint not null default 0
+      )
+    `;
+    const now = Date.now();
+    const rows = await sql<{ amount: number }>`
+      update credit_vouchers
+      set used_by = ${actor.phone}, used_at = ${now}
+      where code_hash = ${hash} and used_by = ''
+      returning amount
+    `;
+    if (!rows[0]) throw new Error("البطاقة مستخدمة أو غير صحيحة.");
+    const amount = Number(rows[0].amount);
+    const added = await creditCustomerCardOnce(sql, actor.phone, amount, `redeem-${hash}`);
+    if (!added) throw new Error("هذه البطاقة مسجّلة من قبل.");
+    const left = await sql<{ balance: number }>`select balance from customer_wallet where phone = ${actor.phone}`;
+    return { balance: Number(left[0]?.balance ?? 0), added: amount };
+  });
+}
+
+export async function orderCustomerCardServer(input: { phone: string; amount: number; reference: string; deviceKey: string }) {
+  const actor = await verifyCustomerActor(input.phone, input.deviceKey);
+  if (!VOUCHER_AMOUNTS.includes(input.amount as (typeof VOUCHER_AMOUNTS)[number])) {
+    throw new Error("الفئة غير معتمدة");
+  }
+  const reference = input.reference.replace(/\s/g, "").slice(0, 40);
+  if (!/^[A-Za-z0-9-]{6,40}$/.test(reference)) throw new Error("رقم العملية غير صالح");
+  const { getSql } = await import("@/lib/db");
+  const sql = await getSql();
+  await ensureFinanceTables(sql);
+  if (await isTrialFree(sql)) throw new Error("التجربة ما زالت مجانية.");
+  await ensureCustomerCardOrders(sql);
+  const used = await sql<{ id: string }>`
+    select id from card_orders where reference = ${reference}
+    union all
+    select id from customer_wallet_tx where reference = ${reference}
+    union all
+    select id from wallet_logs where reference = ${reference}
+    limit 1
+  `;
+  if (used[0]) throw new Error("رقم العملية هذا مستخدم مسبقاً.");
+  const waiting = await sql<{ n: number }>`
+    select count(*)::int as n from card_orders where phone = ${actor.phone} and status = 'PENDING'
+  `;
+  if (Number(waiting[0]?.n ?? 0) >= 3) throw new Error("عندك ثلاثة طلبات بانتظار التأكيد.");
+  const now = Date.now();
+  const id = `card-${now}-${reference}`.slice(0, 80);
+  await sql`
+    insert into card_orders (id, phone, amount, reference, image, status, code, code_hash, created_at, wallet)
+    values (${id}, ${actor.phone}, ${input.amount}, ${reference}, ${""}, ${"PENDING"}, ${""}, ${""}, ${now}, ${"customer"})
+  `;
+  return { id, message: "تم إرسال طلب البطاقة. الرصيد يزيد في محفظتك بعد تأكيد المالك، من دون رمز قبل التأكيد." };
+}
+
+export async function listCustomerCardsServer(phone: string, deviceKey: string) {
+  const actor = await verifyCustomerActor(phone, deviceKey);
+  const { getSql } = await import("@/lib/db");
+  const sql = await getSql();
+  await ensureCustomerCardOrders(sql);
+  const rows = await sql<{ id: string; amount: number; reference: string; status: string; code: string; created_at: number }>`
+    select id, amount, reference, status, code, created_at
+    from card_orders where phone = ${actor.phone} and wallet = 'customer'
+    order by created_at desc limit 8
+  `;
+  return rows.map((row) => ({
+    id: row.id,
+    amount: Number(row.amount),
+    reference: row.reference,
+    status: row.status,
+    code: row.status === "REVEALED" ? row.code : "",
+    createdAt: Number(row.created_at),
+  }));
 }
 
 async function isTrialFree(sql: Sql) {

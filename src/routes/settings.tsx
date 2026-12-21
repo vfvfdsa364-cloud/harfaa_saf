@@ -13,7 +13,7 @@ import { shareFullApp } from "@/lib/share";
 import { useT } from "@/lib/i18n";
 import { useApp, type Lang, type ThemeMode } from "@/lib/store";
 import { captainDeviceKey, deviceKey, forgetEdition } from "@/lib/device-key";
-import { checkSessionStatus, signOutAccount } from "@/lib/access";
+import { checkSessionStatus, lockAccount, signOutAccount } from "@/lib/access";
 import { clearNotices, deleteNotice, listNotices } from "@/lib/notices";
 import { classifyAdminNoticeTone, dailyGuideId, dismissLocalNotice, isLocalNoticeDismissed, type AdminNoticeTone } from "@/lib/admin-notice-tone";
 import { markSrc, useBrand } from "@/lib/brand";
@@ -630,6 +630,9 @@ function AccountSecurityCard({
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [deviceNote, setDeviceNote] = useState("");
+  const [confirmLock, setConfirmLock] = useState(false);
+  const [locking, setLocking] = useState(false);
+  const [lockNote, setLockNote] = useState("");
 
   const resolveKey = useCallback(async () => {
     if (kind === "captain" && registered) {
@@ -694,7 +697,9 @@ function AccountSecurityCard({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-stone">الأجهزة المرتبطة</span>
                 <span className="font-bold text-ink">
-                  {status.deviceLockEnabled === true && status.exclusive ? "هذا الجهاز فقط (مؤمَّن)" : `${status.boundDevices} أجهزة`}
+                  {(kind === "customer" && status.boundDevices === 1) || (status.deviceLockEnabled === true && status.exclusive)
+                    ? "هذا الجهاز فقط (مؤمَّن)"
+                    : `${status.boundDevices} أجهزة`}
                 </span>
               </div>
             )}
@@ -715,6 +720,61 @@ function AccountSecurityCard({
             >
               {checking ? "جارٍ الفحص..." : "إعادة التحقق من صحة الجلسة"}
             </button>
+            {kind === "customer" && status?.verified && status.boundDevices > 1 && !confirmLock && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLockNote("");
+                  setConfirmLock(true);
+                }}
+                className="h-11 w-full rounded-xl bg-[#10233d] text-sm font-bold text-white"
+              >
+                تأمين الحساب على هذا الجهاز
+              </button>
+            )}
+            {kind === "customer" && confirmLock && (
+              <div className="grid gap-2 rounded-2xl bg-[#e7f1fa] p-3 ring-1 ring-[#123a66]/20">
+                <p className="text-xs leading-5 text-[#10233d]">
+                  يبقى هذا الجهاز. أي جهاز آخر على نفس الرقم يخرج فوراً. المال لا يتحرك.
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={locking}
+                    onClick={() => {
+                      setLocking(true);
+                      void (async () => {
+                        const key = await resolveKey();
+                        await lockAccount({ data: { phone, deviceKey: key } });
+                        setLockNote("أُمّن الحساب على هذا الجهاز. الأجهزة الأخرى خرجت.");
+                        setConfirmLock(false);
+                        await verifySession();
+                      })()
+                        .catch((reason) => {
+                          setLockNote(reason instanceof Error ? reason.message : "تعذر تأمين الحساب.");
+                        })
+                        .finally(() => setLocking(false));
+                    }}
+                    className="h-10 rounded-xl bg-[#10233d] text-xs font-bold text-white disabled:opacity-60"
+                  >
+                    {locking ? "جارٍ التأمين..." : "نعم، أمّن"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={locking}
+                    onClick={() => setConfirmLock(false)}
+                    className="h-10 rounded-xl bg-white text-xs font-bold text-ink ring-1 ring-line"
+                  >
+                    إلغاء
+                  </button>
+                </div>
+              </div>
+            )}
+            {lockNote && (
+              <p className={cn("text-center text-xs font-bold", confirmLock ? "text-[#9f1d1d]" : "text-[#146c36]")}>
+                {lockNote}
+              </p>
+            )}
           </div>
         )}
 

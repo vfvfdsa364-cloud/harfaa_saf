@@ -640,8 +640,8 @@ export const listCardOrders = createServerFn({ method: "POST" })
     const { requireOwner } = await import("@/lib/owner-guard.server");
     const sql = await requireOwner("card-orders");
     await ensureCardOrders(sql);
-    const rows = await sql<{ id: string; phone: string; amount: number; reference: string; image: string; status: string; code: string; created_at: number }>`
-      select id, phone, amount, reference, image, status, code, created_at
+    const rows = await sql<{ id: string; phone: string; amount: number; reference: string; image: string; status: string; code: string; created_at: number; wallet: string }>`
+      select id, phone, amount, reference, image, status, code, created_at, wallet
       from card_orders order by created_at desc limit 30
     `;
     return rows.map((row) => ({
@@ -652,6 +652,7 @@ export const listCardOrders = createServerFn({ method: "POST" })
       image: row.image,
       status: row.status,
       code: row.code,
+      wallet: row.wallet === "customer" ? "customer" : "captain",
       createdAt: Number(row.created_at),
     }));
   });
@@ -670,11 +671,11 @@ export const revealCard = createServerFn({ method: "POST" })
     const tool = await codes();
     const code = tool.make();
     const hash = tool.hash(code);
-    const taken = await sql<{ amount: number; phone: string }>`
+    const taken = await sql<{ amount: number; phone: string; wallet: string }>`
       update card_orders
       set status = 'REVEALED', code = ${code}, code_hash = ${hash}
       where id = ${data.id} and status = 'PENDING'
-      returning amount, phone
+      returning amount, phone, wallet
     `;
     if (!taken[0]) throw new Error("هذا الطلب مؤكد من قبل أو غير موجود");
     await sql`
@@ -690,6 +691,11 @@ export const revealCard = createServerFn({ method: "POST" })
       insert into credit_vouchers (code_hash, amount, created_at, used_by, used_at)
       values (${hash}, ${taken[0].amount}, ${now}, ${taken[0].phone}, ${now})
     `;
+    if (String(taken[0].wallet ?? "captain") === "customer") {
+      const { creditCustomerCardOnce } = await import("@/lib/customer-wallet.server");
+      await creditCustomerCardOnce(sql, taken[0].phone, Number(taken[0].amount), `cust-card-${data.id}`);
+      return { code, amount: Number(taken[0].amount), phone: taken[0].phone };
+    }
     await ensureWallet(sql, taken[0].phone);
     await sql`update captain_wallet set balance = balance + ${taken[0].amount}, updated_at = ${now} where phone = ${taken[0].phone}`;
     const { recordOwnerZainCashEntry } = await import("@/lib/customer-wallet.server");
@@ -720,6 +726,7 @@ async function ensureCardOrders(sql: Sql) {
   `;
   await sql`alter table card_orders add column if not exists code text not null default ''`;
   await sql`alter table card_orders add column if not exists code_hash text not null default ''`;
+  await sql`alter table card_orders add column if not exists wallet text not null default 'captain'`;
 }
 
 async function ensureWalletCards(sql: Sql) {

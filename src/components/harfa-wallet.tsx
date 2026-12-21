@@ -54,8 +54,12 @@ export function HarfaWallet() {
   const [buyAmount, setBuyAmount] = useState<number>(10000);
   const [buyRef, setBuyRef] = useState("");
   const [buyBusy, setBuyBusy] = useState(false);
+  const [showMoves, setShowMoves] = useState(false);
   const payoutKey = useRef("");
   const spendable = Math.max(0, balance - pending);
+  const moveCount = topups.length + cards.length;
+  const shownTopups = showMoves ? topups : topups.slice(0, 3);
+  const shownCards = showMoves ? cards : cards.slice(0, Math.max(0, 3 - topups.length));
 
   useEffect(() => {
     if (!registered) return;
@@ -364,41 +368,43 @@ export function HarfaWallet() {
             </ul>
           </div>
         )}
-        <h3 className="mt-5 text-xl font-bold">قائمة العمليات المالية</h3>
-        {topups.length === 0 && cards.length === 0 ? (
-          <p className="mt-4 text-sm text-stone">لا توجد عملية بعد. اضغط + واشحن عبر زين كاش.</p>
+        {note && <p className="mt-3 text-sm font-bold text-[#10233d]">{note}</p>}
+        {moveCount === 0 ? (
+          <p className="mt-3 text-sm text-stone">لا عمليات مالية بعد.</p>
         ) : (
-          <ul>
-            {topups.map((row) => {
-              const isOnline = row.kind === "ONLINE_PAY";
-              return (
-                <li key={row.reference} className="border-b border-line py-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm text-stone">{day(row.createdAt)}</span>
-                    <span className="font-bold text-[#146c36]">{dinar(row.amount)} · {isOnline ? "دفع أونلاين" : "شحن"}</span>
-                  </div>
-                  <p className="mt-2 text-sm text-stone">
-                    {isOnline ? "أُضيف من محفظة الزبون بعد استقطاع عمولة التطبيق" : "أُضيف بعد تأكيد زين كاش"}
-                  </p>
-                </li>
-              );
-            })}
-            {cards.map((card) => (
-              <li key={card.id}>
-                <button type="button" onClick={() => { setSlip(card); setOpen(true); }} className="w-full border-b border-line py-4 text-start">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm text-stone">{day(card.createdAt)}</span>
-                    <span className="flex items-center gap-2 font-bold text-[#146c36]">
-                      {dinar(card.amount)}
-                      <span className="rounded-xl bg-[#146c36] px-2 py-1 text-xs text-white">اضافة</span>
-                    </span>
-                  </div>
-                  <p className="mt-2 text-sm leading-6 text-stone">أُضيف إلى رصيدك من بطاقة حرفة</p>
-                  <p className="text-sm text-stone" dir="ltr">{card.number}</p>
+          <>
+            <div className="mt-4 flex items-center justify-between">
+              <h3 className="text-sm font-bold">آخر العمليات</h3>
+              {moveCount > 3 && (
+                <button type="button" onClick={() => setShowMoves((open) => !open)} className="text-xs font-bold text-[#7a5c0a]">
+                  {showMoves ? "إخفاء" : `الكل (${moveCount})`}
                 </button>
-              </li>
-            ))}
-          </ul>
+              )}
+            </div>
+            <ul>
+              {shownTopups.map((row) => {
+                const isOnline = row.kind === "ONLINE_PAY";
+                return (
+                  <li key={row.reference} className="border-b border-line py-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm text-stone">{day(row.createdAt)}</span>
+                      <span className="font-bold text-[#146c36]">{dinar(row.amount)} · {isOnline ? "دفع أونلاين" : "شحن"}</span>
+                    </div>
+                  </li>
+                );
+              })}
+              {shownCards.map((card) => (
+                <li key={card.id}>
+                  <button type="button" onClick={() => { setSlip(card); setOpen(true); }} className="w-full border-b border-line py-3 text-start">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm text-stone">{day(card.createdAt)}</span>
+                      <span className="font-bold text-[#146c36]">{dinar(card.amount)} · بطاقة</span>
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
         <p className="mt-3 text-xs leading-5 text-stone">تسحب من رصيدك فقط إلى زين كاش أو آسيا حوالة أو سوبر كي. الشحن يزيد الرصيد بعد تأكيد البوابة.</p>
         <div className="mt-3 grid gap-2 rounded-2xl bg-white p-3 ring-1 ring-line">

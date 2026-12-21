@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { CaptainEarningsReport } from "@/captain/earnings-report";
 import { EarningsAnalytics } from "@/components/earnings-analytics";
@@ -71,6 +71,11 @@ export function CaptainEarn() {
     if (changed) useApp.setState({ payments: next });
   }, [captain, jobs, payments]);
 
+  const [moreJobs, setMoreJobs] = useState(false);
+  const [morePays, setMorePays] = useState(false);
+  const shownJobs = moreJobs ? done : done.slice(0, 3);
+  const shownPays = morePays ? mine : mine.slice(0, 3);
+
   if (!captain) {
     return (
       <Shell>
@@ -85,7 +90,7 @@ export function CaptainEarn() {
     <Shell>
       <HarfaWallet />
       <h1 className="mt-6 text-2xl font-bold">المستحقات والأرباح</h1>
-      <p className="mt-1 text-sm text-stone">ما اكتمل من الشغل، وما بقي للكابتن بعد العمولة. إحداثيات الذهاب إلى بيت الزبون تُحفظ عشرة أيام ثم تُحذف.</p>
+      <p className="mt-1 text-sm text-stone">ملخص الشغل المكتمل والصافي بعد العمولة.</p>
       <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div className="rounded-3xl bg-paper p-4 ring-1 ring-line">
           <p className="text-sm text-stone">مستحق الشغل</p>
@@ -105,14 +110,19 @@ export function CaptainEarn() {
         </div>
       </div>
 
-      <EarningsAnalytics mode="captain" weeklyTotal={weekNet} monthlyTotal={monthNet} dailyAmounts={weekDays} />
+      <details className="mt-4 rounded-3xl bg-paper p-4 ring-1 ring-line">
+        <summary className="cursor-pointer text-sm font-bold">تفاصيل الأرباح والرسوم</summary>
+        <EarningsAnalytics mode="captain" weeklyTotal={weekNet} monthlyTotal={monthNet} dailyAmounts={weekDays} />
+        <CaptainEarningsReport jobs={done} payments={mine} />
+      </details>
 
-      <CaptainEarningsReport jobs={done} payments={mine} />
-
-      <h2 className="mt-6 font-bold">الطلبات المكتملة</h2>
+      <div className="mt-6 flex items-center justify-between gap-3">
+        <h2 className="font-bold">الطلبات المكتملة</h2>
+        <span className="text-xs text-stone">{done.length}</span>
+      </div>
       <ul className="mt-3 grid gap-2">
-        {done.length === 0 && <li className="text-sm text-stone">ما اكتمل شغل بعد.</li>}
-        {done.map((job) => (
+        {shownJobs.length === 0 && <li className="text-sm text-stone">ما اكتمل شغل بعد.</li>}
+        {shownJobs.map((job) => (
           <li key={job.id}>
             <Link to="/captain/j/$id" params={{ id: job.id }} className="flex items-center justify-between gap-3 rounded-2xl bg-paper px-4 py-3 ring-1 ring-line">
               <span>
@@ -124,10 +134,18 @@ export function CaptainEarn() {
           </li>
         ))}
       </ul>
-      <h2 className="mt-6 font-bold">الوصولات</h2>
+      {done.length > 3 && (
+        <button type="button" onClick={() => setMoreJobs((open) => !open)} className="mt-2 text-sm font-bold text-copper">
+          {moreJobs ? "إخفاء القائمة" : `عرض الكل (${done.length})`}
+        </button>
+      )}
+      <div className="mt-6 flex items-center justify-between gap-3">
+        <h2 className="font-bold">الوصولات</h2>
+        <span className="text-xs text-stone">{mine.length}</span>
+      </div>
       <ul className="mt-3 grid gap-2">
-        {mine.length === 0 && <li className="text-sm text-stone">لا يوجد إيصال باسمك بعد.</li>}
-        {mine.map((pay) => {
+        {shownPays.length === 0 && <li className="text-sm text-stone">لا يوجد إيصال باسمك بعد.</li>}
+        {shownPays.map((pay) => {
           const cut = feeOfJob(pay.amount, pay);
           const net = waivedPayment(pay) ? pay.amount : Math.max(0, pay.amount - cut);
           return (
@@ -136,7 +154,7 @@ export function CaptainEarn() {
                 <span>
                   <span className="block font-semibold">{pay.customerName}</span>
                   <span className="text-xs text-stone">
-                    تم استقطاع عمولة التطبيق: {iqd(cut)}
+                    عمولة {iqd(cut)}
                   </span>
                 </span>
                 <span className="font-bold tabular-nums">{iqd(net)}</span>
@@ -145,6 +163,11 @@ export function CaptainEarn() {
           );
         })}
       </ul>
+      {mine.length > 3 && (
+        <button type="button" onClick={() => setMorePays((open) => !open)} className="mt-2 text-sm font-bold text-copper">
+          {morePays ? "إخفاء الوصولات" : `عرض كل الوصولات (${mine.length})`}
+        </button>
+      )}
     </Shell>
   );
 }

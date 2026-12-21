@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { VOUCHER_AMOUNTS } from "@/lib/credit";
 import { MAX_ONLINE_PAY_IQD, MIN_ONLINE_PAY_IQD } from "@/lib/finance-ledger";
 
 function cleanDevice(input: unknown) {
@@ -69,6 +70,46 @@ export const payCaptainOnline = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { payCaptainFromCustomerWalletServer } = await import("./customer-wallet.server");
     return payCaptainFromCustomerWalletServer(data);
+  });
+
+export const redeemCustomerCard = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const row = (input ?? {}) as { phone?: unknown; code?: unknown; deviceKey?: unknown };
+    const phone = cleanPhone(row);
+    const deviceKey = cleanDevice(row);
+    const code = String(row.code ?? "").toUpperCase().replace(/[^A-Z0-9-]/g, "");
+    if (!/^HRF-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)) throw new Error("رمز البطاقة غير صحيح");
+    return { phone, deviceKey, code };
+  })
+  .handler(async ({ data }) => {
+    const { redeemCustomerCardServer } = await import("./customer-wallet.server");
+    return redeemCustomerCardServer(data);
+  });
+
+export const orderCustomerCard = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const row = (input ?? {}) as { phone?: unknown; amount?: unknown; reference?: unknown; deviceKey?: unknown };
+    const phone = cleanPhone(row);
+    const deviceKey = cleanDevice(row);
+    const amount = Math.round(Number(row.amount) || 0);
+    if (!(VOUCHER_AMOUNTS as readonly number[]).includes(amount)) throw new Error("الفئة غير معتمدة");
+    const reference = String(row.reference ?? "").replace(/\s/g, "").slice(0, 40);
+    if (!/^[A-Za-z0-9-]{6,40}$/.test(reference)) throw new Error("رقم العملية غير صالح");
+    return { phone, deviceKey, amount, reference };
+  })
+  .handler(async ({ data }) => {
+    const { orderCustomerCardServer } = await import("./customer-wallet.server");
+    return orderCustomerCardServer(data);
+  });
+
+export const myCustomerCards = createServerFn({ method: "POST" })
+  .validator((input: unknown) => ({
+    phone: cleanPhone(input),
+    deviceKey: cleanDevice(input),
+  }))
+  .handler(async ({ data }) => {
+    const { listCustomerCardsServer } = await import("./customer-wallet.server");
+    return listCustomerCardsServer(data.phone, data.deviceKey);
   });
 
 export const readOwnerZainCashTreasury = createServerFn({ method: "POST" })

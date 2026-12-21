@@ -26,6 +26,7 @@ import { OwnerDisputesGuard } from "@/components/owner-disputes-guard";
 import { OwnerPayoutQueue } from "@/components/owner-payout-queue";
 import { OwnerRadioDesk } from "@/components/owner-radio-desk";
 import { ownerIntrusions } from "@/lib/intrusion";
+import { ownerLockAccount } from "@/lib/access";
 import { classifyAdminNoticeTone } from "@/lib/admin-notice-tone";
 
 function RaidList({ rows, deviceLockEnabled = true }) {
@@ -512,6 +513,18 @@ function OwnerPage() {
       run: () => { setAsk(null); void block(phone); },
     });
   }
+  function confirmLockCustomer(phone) {
+    setAsk({
+      title: "تأمين حساب العميل",
+      body: `تُغلق أجهزة ${phone} الآن. يدخل من جديد بعد موافقتك فقط. الرصيد يبقى ولا يتحرك.`,
+      run: () => {
+        setAsk(null);
+        void ownerLockAccount({ data: { phone } })
+          .then(() => { act(`أُمّن حساب العميل ${phone}`); flash("أُمّن حساب العميل"); })
+          .catch((reason) => flash(reason instanceof Error ? reason.message : "تعذر تأمين الحساب", true));
+      },
+    });
+  }
   function confirmUnlockDevices(phone) {
     setAsk({
       title: "فك تأمين أجهزة الحساب",
@@ -559,7 +572,9 @@ function OwnerPage() {
     }
     setAsk({
       title: "بيع البطاقة وزيادة الرصيد",
-      body: `سيُضاف ${iqd(row.amount)} إلى ${row.phone} بإصدار البطاقة. هذا بيع بطاقة، ويبقى بجانب زين كاش.`,
+      body: row.wallet === "customer"
+        ? `سيُضاف ${iqd(row.amount)} إلى محفظة الزبون ${row.phone}. لا تُمنح مكافأة الكابتن، ولا يمر المبلغ على محفظة الكابتن.`
+        : `سيُضاف ${iqd(row.amount)} إلى ${row.phone} بإصدار البطاقة. هذا بيع بطاقة، ويبقى بجانب زين كاش.`,
       run: () => { setAsk(null); void showCard(row.id); },
     });
   }
@@ -717,7 +732,7 @@ function OwnerPage() {
             { id: "address", label: "العنوان", value: (row) => row.address || "—" },
             { id: "city", label: "المحافظة", value: (row) => cityName(row.city) },
             { id: "reach", label: "تواصل", value: () => "", node: (row) => <Reach phone={row.phone} /> },
-            { id: "bin", label: " ", value: () => "", node: (row) => <span className="flex gap-1"><button type="button" onClick={() => confirmTrash(row.phone)} className="h-8 rounded-lg bg-sand/10 px-2 text-[11px] font-bold">سلة</button></span> },
+            { id: "bin", label: " ", value: () => "", node: (row) => <span className="flex gap-1"><button type="button" onClick={() => confirmLockCustomer(row.phone)} className="h-8 rounded-lg bg-[#10233d] px-2 text-[11px] font-bold text-white">تأمين</button><button type="button" onClick={() => confirmTrash(row.phone)} className="h-8 rounded-lg bg-sand/10 px-2 text-[11px] font-bold">سلة</button></span> },
           ]}
         />
         </div>
@@ -768,6 +783,7 @@ function OwnerPage() {
                   {row.image ? <img src={row.image} alt="صورة الوصل" className="max-h-80 w-full rounded-2xl object-contain bg-sand/10" /> : null}
                   <p className="mt-2 text-sm font-bold">{names.get(phoneOf(row)) || "بدون اسم"} · {row.kind === "card" ? iqd(row.amount) : "مبلغ غير مرفق في السجل"}</p>
                   <p dir="ltr" className="text-xs font-bold">{row.phone} · {row.reference}</p>
+                  {row.kind === "card" && <p className="text-[11px] font-bold text-stone">{row.wallet === "customer" ? "محفظة الزبون" : "محفظة الكابتن"}</p>}
                   <p className="text-[11px] text-stone">{when(row.createdAt)} · {local ? `مرفوض في الجلسة: ${local}` : row.status === "PENDING" ? "بانتظار المراجعة" : row.status}</p>
                   {dup && <p className="mt-1 rounded-xl bg-copper-soft px-2 py-1 text-xs font-bold text-copper">تنبيه: رقم العملية مكرر</p>}
                   {row.kind === "card" && row.status !== "PENDING" && <p dir="ltr" className="mt-1 font-bold">{row.code}</p>}
@@ -1091,6 +1107,7 @@ function OwnerPage() {
           onBan={() => confirmBan(selected.phone)}
           onTrash={() => confirmTrash(selected.phone)}
           onNotice={() => confirmNotice(selected.phone)}
+          onLock={selected.role === "كابتن" ? undefined : () => confirmLockCustomer(selected.phone)}
           onUnlock={() => confirmUnlockDevices(selected.phone)}
         />
       )}
@@ -1470,7 +1487,7 @@ function Nav({ tab, badges, tone, onPick }) {
 }
 
 
-function CaptainSheet({ person, brief, jobs, receipts, onClose, onBan, onTrash, onNotice, onUnlock }) {
+function CaptainSheet({ person, brief, jobs, receipts, onClose, onBan, onTrash, onNotice, onLock, onUnlock }) {
   const rank = (brief.ranks ?? []).find((row) => row.phone === person.phone);
   const banned = (brief.bans ?? []).some((row) => row.phone.replace(/\s/g, "") === person.phone.replace(/\s/g, ""));
   const shown = jobs.filter((job) => job.status === "done");
@@ -1513,6 +1530,7 @@ function CaptainSheet({ person, brief, jobs, receipts, onClose, onBan, onTrash, 
         <h3 className="mt-4 text-sm font-bold">الوصولات</h3>
         {receipts.length === 0 ? <Empty>لا وصولات لهذا الرقم.</Empty> : receipts.map((row) => <p key={row.key} className="border-b border-line py-2 text-sm" dir="ltr">{row.reference} · {row.status}</p>)}
         <div className="mt-4 grid gap-2">
+          {onLock ? <button type="button" onClick={onLock} className="h-11 w-full rounded-2xl bg-[#10233d] text-sm font-bold text-white">تأمين حساب العميل</button> : null}
           <button type="button" onClick={onUnlock} className="h-11 w-full rounded-2xl bg-[#146c36] text-sm font-bold text-white">فك تأمين أجهزة هذا الحساب (استعادة الدخول)</button>
           <button type="button" onClick={onNotice} className="h-11 w-full rounded-2xl bg-[#123a66] text-sm font-bold text-white">أنت مخالف — إدارة فريق حرفة</button>
           <button type="button" onClick={onTrash} className="h-11 w-full rounded-2xl bg-sand/10 text-sm font-bold text-ink">نقل إلى السلة</button>
