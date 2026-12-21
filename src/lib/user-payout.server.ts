@@ -69,6 +69,8 @@ async function queuePayout(sql: Sql, data: Request, role: "customer" | "captain"
   `;
   return { ok: true as const, duplicate: false as const, status: "PENDING" as const };
 }
+
+async function withdrawCustomer(sql: Sql, data: Request) {
   const { ensureFinanceTables } = await import("@/lib/customer-wallet.server");
   await ensureFinanceTables(sql);
   const id = `user-${data.clientKey}`;

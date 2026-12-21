@@ -6,7 +6,8 @@ import { isIraqiPhone } from "@/lib/phone";
 import { useApp } from "@/lib/store";
 import { claimAccountSession } from "@/lib/account";
 import { saveMember } from "@/lib/members";
-import { loadInternalWallet, redeemVoucher } from "@/lib/wallet";
+import { loadInternalWallet, redeemVoucher, orderCard, myCardOrders } from "@/lib/wallet";
+import { VOUCHER_AMOUNTS } from "@/lib/credit";
 import { startWalletTopup, walletTopupGate } from "@/lib/zaincash";
 import { startAsiaTopup } from "@/lib/asiapay";
 import { USER_PAYOUT_LABEL, type UserPayoutMethod } from "@/lib/user-payout";
@@ -49,6 +50,10 @@ export function HarfaWallet() {
   const [payoutBusy, setPayoutBusy] = useState(false);
   const [cardCode, setCardCode] = useState("");
   const [cardBusy, setCardBusy] = useState(false);
+  const [myCards, setMyCards] = useState<Array<{ id: string; amount: number; status: string; code: string; used: boolean; reference: string; createdAt: number }>>([]);
+  const [buyAmount, setBuyAmount] = useState<number>(10000);
+  const [buyRef, setBuyRef] = useState("");
+  const [buyBusy, setBuyBusy] = useState(false);
   const payoutKey = useRef("");
   const spendable = Math.max(0, balance - pending);
 
@@ -67,6 +72,12 @@ export function HarfaWallet() {
         setPending(wallet.pending);
         setCards(wallet.cards);
         setTopups(wallet.topups ?? []);
+        try {
+          const mine = await myCardOrders({ data: { phone, deviceKey: key } });
+          if (alive) setMyCards(mine ?? []);
+        } catch {
+          /* ignore */
+        }
         if (role === "captain") {
           useApp.setState((state) => ({ captain: state.captain ? { ...state.captain, wallet: wallet.balance } : state.captain }));
         }
@@ -172,11 +183,40 @@ export function HarfaWallet() {
         setTopups(wallet.topups ?? []);
         setPending(wallet.pending);
       }
+      try {
+        const mine = await myCardOrders({ data: { phone, deviceKey: key } });
+        setMyCards(mine ?? []);
+      } catch { /* ignore */ }
       setNote(`أُضيفت بطاقة حرفة: ${dinar(row.added)}`);
     } catch (error) {
       setNote(error instanceof Error ? error.message : "البطاقة لم تُقبل.");
     } finally {
       setCardBusy(false);
+    }
+  }
+
+  async function buyHarfaaCard() {
+    if (buyBusy) return;
+    setBuyBusy(true);
+    setNote("");
+    try {
+      const phone = own.replace(/\s/g, "");
+      const key = await captainDeviceKey(phone).catch(() => "");
+      if (!key) {
+        setNote("تعذر التحقق من الجهاز.");
+        return;
+      }
+      const result = await orderCard({ data: { phone, amount: buyAmount, reference: buyRef.trim(), deviceKey: key } });
+      setNote(result.message || "تم إرسال طلب البطاقة. سيظهر الرمز بعد تأكيد المالك.");
+      setBuyRef("");
+      try {
+        const mine = await myCardOrders({ data: { phone, deviceKey: key } });
+        setMyCards(mine ?? []);
+      } catch { /* ignore */ }
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : "تعذر إرسال طلب البطاقة.");
+    } finally {
+      setBuyBusy(false);
     }
   }
 
@@ -246,7 +286,7 @@ export function HarfaWallet() {
           <button type="button" onClick={openPay} className="flex size-14 items-center justify-center rounded-2xl bg-[#1a4f86]" aria-label="تعبئة الرصيد">
             <Plus className="size-7" />
           </button>
-          <button type="button" onClick={() => { setOpen(true); setNote("اختر فئة بطاقة حرفة ثم أكمل الدفع إلى محفظة المالك عبر المسار الحالي."); }} className="h-10 rounded-2xl bg-[#7a5c0a] px-3 text-xs font-bold text-white" aria-label="شراء بطاقة حرفة">
+          <button type="button" onClick={() => setNote("اختر الفئة وأدخل رقم عملية التحويل في قسم «شراء بطاقة حرفة» أدناه. يُولَّد الرمز بعد تأكيد المالك فقط.")} className="h-10 rounded-2xl bg-[#7a5c0a] px-3 text-xs font-bold text-white" aria-label="شراء بطاقة حرفة">
             + بطاقة حرفة
           </button>
         </div>
@@ -280,6 +320,45 @@ export function HarfaWallet() {
             {cardBusy ? "جارٍ الإضافة…" : "إضافة البطاقة"}
           </button>
         </div>
+        <div className="mt-3 grid gap-2 rounded-2xl bg-white p-3 ring-1 ring-[#7a5c0a]/30">
+          <p className="text-sm font-bold text-[#7a5c0a]">شراء بطاقة حرفة</p>
+          <p className="text-xs leading-5 text-stone">اختر الفئة ثم أدخل رقم عملية التحويل إلى محفظة المالك. يُولَّد الرمز بعد تأكيد المالك فقط.</p>
+          <select value={buyAmount} onChange={(e) => setBuyAmount(Number(e.target.value))} className="h-11 rounded-xl bg-[#f7f5f0] px-3 text-sm font-bold ring-1 ring-line">
+            {VOUCHER_AMOUNTS.map((a) => <option key={a} value={a}>{dinar(a)}</option>)}
+          </select>
+          <input
+            value={buyRef}
+            dir="ltr"
+            onChange={(e) => setBuyRef(e.target.value.replace(/\s/g, ""))}
+            placeholder="رقم العملية / التحويل"
+            className="h-11 rounded-xl bg-[#f7f5f0] px-3 text-sm ring-1 ring-line"
+          />
+          <button type="button" disabled={buyBusy || buyRef.trim().length < 6} onClick={() => void buyHarfaaCard()} className="h-11 rounded-xl bg-[#7a5c0a] text-sm font-bold text-white disabled:opacity-50">
+            {buyBusy ? "جارٍ الإرسال…" : "إرسال طلب البطاقة"}
+          </button>
+        </div>
+        {myCards.length > 0 && (
+          <div className="mt-3 grid gap-2 rounded-2xl bg-white p-3 ring-1 ring-line">
+            <p className="text-sm font-bold">بطاقاتي</p>
+            <ul className="grid gap-2">
+              {myCards.map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-2 rounded-xl bg-sand/30 px-3 py-2 text-sm">
+                  <span>
+                    <span className="block font-bold">{dinar(c.amount)}</span>
+                    <span className="text-xs text-stone">{c.status === "PENDING" ? "بانتظار التأكيد" : c.used ? "مُفعّلة" : "جاهزة"}</span>
+                  </span>
+                  {c.code ? (
+                    <button type="button" onClick={() => void navigator.clipboard.writeText(c.code)} className="rounded-lg bg-[#146c36] px-2 py-1 text-xs font-bold text-white">
+                      نسخ {c.code.slice(0, 8)}…
+                    </button>
+                  ) : (
+                    <span className="text-xs text-stone">{c.reference}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <h3 className="mt-5 text-xl font-bold">قائمة العمليات المالية</h3>
         {topups.length === 0 && cards.length === 0 ? (
           <p className="mt-4 text-sm text-stone">لا توجد عملية بعد. اضغط + واشحن عبر زين كاش.</p>
