@@ -4,7 +4,18 @@
   "sideEffects": false,
   "type": "module",
   "overrides": {
-    "nf3": "0.3.17"
+    "nf3": "0.3.17",
+    "cross-spawn": "7.1.2",
+    "@babel/core": {
+      "semver": "6.3.2"
+    },
+    "@babel/helper-compilation-targets": {
+      "semver": "6.3.2"
+    },
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "11.0.12",
+      "semver": "7.8.6"
+    }
   },
   "scripts": {
     "dev": "node scripts/with-app-env.mjs vite dev --host 0.0.0.0 --port 3000",
@@ -44,7 +55,7 @@
     "tailwind-merge": "^3.5.0",
     "tailwindcss": "^4.3.0",
     "typescript": "^5.7.0",
-    "vite": "^8.2.0",
+    "vite": "8.4.2",
     "web-push": "^3.6.7",
     "zod": "^4.6.7",
     "zustand": "^5.0.0"

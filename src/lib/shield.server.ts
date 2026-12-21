@@ -195,7 +195,7 @@ const CHAIN_CHECK_DEFS: Array<{
     id: "gh-branch-secrets",
     platform: "GitHub",
     title: "حماية الفرع main + Secret Scanning + Push Protection",
-    detail: "منع Force Push واشتراط نجاح فحص «نشر حرفة» قبل الدمج، وتفعيل حجب تسريب المفاتيح في Settings -> Code security.",
+    detail: "منع Force Push. طلب الدمج يطلب فحص «نشر حرفة». دفع المالك المباشر يبقى مسموحاً حتى لا ينقطع النشر، وفيرسل ينشر من ربط غيتهاب لا من مفتاح داخل الأكشن.",
   },
   {
     id: "vc-protection",
@@ -213,13 +213,13 @@ const CHAIN_CHECK_DEFS: Array<{
     id: "grok-aistudio-owner",
     platform: "Grok",
     title: "تأمين حساب Grok للمالك ومنع مشاركة الأسرار",
-    detail: "قصر التفويض على المالك فقط، مراجعة الجلسات النشطة دورياً، وعدم إرسال أي مفاتيح أو كلمات مرور في المحادثات.",
+    detail: "غروك يقود التعديل من خارج السيرفر. التطبيق لا يحفظ مفتاح غروك ولا يرسل إليه أرصدة الزبائن أو بياناتهم.",
   },
   {
     id: "google-ai-owner",
     platform: "Google AI Studio",
     title: "قصر حساب Google AI Studio على بريد المالك وتأمينه بـ Passkey",
-    detail: "التحقق من ربط المشروع بحساب المالك المعتمد (vfv***@gmail.com) وتقييد مفاتيح API وتدويرها دورياً.",
+    detail: "غوغل استوديو خارج سلسلة تشغيل حرفة عمداً. لا يُستدعى حتى لا تخرج بيانات العملاء. إشعار الجوال، إن وُجد مفتاحه، ليس استوديو.",
   },
 ];
 
@@ -482,6 +482,32 @@ async function resolveProposalIfHealed(sql: Sql, code: string) {
   `.catch(() => undefined);
 }
 
+async function probePublicRepo() {
+  const started = Date.now();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 2500);
+  try {
+    const res = await fetch("https://api.github.com/repos/vfvfdsa364-cloud/harfaa_saf", {
+      headers: { accept: "application/vnd.github+json", "user-agent": "harfaa-shield" },
+      signal: ctrl.signal,
+    });
+    const latencyMs = Date.now() - started;
+    if (!res.ok) return { ok: false, latencyMs, detail: `غيتهاب رد برقم ${res.status}. السلسلة غير مؤكدة من الخادم.` };
+    const body = (await res.json()) as { default_branch?: string; pushed_at?: string };
+    const branch = String(body.default_branch || "main");
+    const pushed = String(body.pushed_at || "").slice(0, 16).replace("T", " ");
+    return {
+      ok: true,
+      latencyMs,
+      detail: `المستودع يصل من الخادم على فرع ${branch}${pushed ? ` · آخر دفع ${pushed}` : ""}. فحص 2FA والمتعاونين لا يتم من هنا حتى لا يُزيَّف.`,
+    };
+  } catch {
+    return { ok: false, latencyMs: Date.now() - started, detail: "تعذر سؤال غيتهاب من الخادم. الحالة تبقى غير مفحوصة." };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function runLiveProbe(sql: Sql, actorIpMask: string): Promise<ShieldDashboardData> {
   const now = Date.now();
   await ensureShieldTables(sql);
@@ -666,6 +692,15 @@ async function runLiveProbe(sql: Sql, actorIpMask: string): Promise<ShieldDashbo
   }
 
   // External services honest status (never falsified!)
+  const github = await probePublicRepo();
+  const vercelEnv = process.env.VERCEL_ENV || "";
+  const onVercel = process.env.VERCEL === "1";
+  const vercelStatus: ShieldServiceState["status"] = vercelEnv === "production"
+    ? "متصل"
+    : onVercel
+      ? "تنبيه"
+      : "غير متصلة أو غير مفحوصة";
+  const neonConsoleStatus: ShieldServiceState["status"] = dbSource === "neon" && dbOk ? "تنبيه" : "غير متصلة أو غير مفحوصة";
   const services: ShieldServiceState[] = [
     {
       id: "harfaa-app",
@@ -691,41 +726,54 @@ async function runLiveProbe(sql: Sql, actorIpMask: string): Promise<ShieldDashbo
     },
     {
       id: "github-cloud",
-      name: "GitHub (المستودع والصلاحيات وCI)",
+      name: "GitHub (المستودع وسلسلة النشر)",
       category: "external",
-      status: "غير متصلة أو غير مفحوصة",
-      latencyMs: null,
-      detail: "مضبوط محلياً: CODEOWNERS، dependabot.yml، وبوابات deploy.yml. يتعذر فحص صلاحيات الأعضاء وحماية الفرع main سحابياً بدون API المالك.",
-      ownerAction: "تحقق من Settings -> Collaborators و Branch Protection و Secret Scanning في GitHub",
+      status: github.ok ? "تنبيه" : "غير متصلة أو غير مفحوصة",
+      latencyMs: github.latencyMs,
+      detail: github.detail,
+      ownerAction: "تأكد أنك المالك الوحيد وأن 2FA مفعّل. الدفع المباشر لك يبقى حتى لا ينقطع النشر.",
     },
     {
       id: "vercel-cloud",
-      name: "Vercel (النشر والمتغيرات السرية)",
+      name: "Vercel (نشر الموقع)",
       category: "external",
-      status: "غير متصلة أو غير مفحوصة",
+      status: vercelStatus,
       latencyMs: null,
-      detail: process.env.VERCEL_ENV
-        ? `البيئة الحالية: ${process.env.VERCEL_ENV}. لوحة Deployment Protection وTokens تحتاج تحققاً مباشراً من حساب المالك.`
-        : "غير مربوط سحابياً من بيئة التطوير الحالية؛ تحقق من لوحة Vercel.",
-      ownerAction: "تأكيد Deployment Protection وعزل المتغيرات في Production فقط",
+      detail: vercelEnv === "production"
+        ? "هذا الخادم يعمل على إنتاج فيرسل. النشر يأتي من ربط فيرسل مع غيتهاب بعد الدفع إلى main. مفاتيح فيرسل داخل أكشن غيتهاب غير موجودة عمداً. حماية الحساب لا تُؤكَّد من هنا."
+        : onVercel
+          ? `هذه بيئة فيرسل: ${vercelEnv || "غير مسماة"}. ليست إنتاجاً مؤكداً.`
+          : "هذه المعاينة ليست سيرفر فيرسل، لذلك لا نسمّي النشر متصلاً من هنا.",
+      ownerAction: "راجع 2FA وDeployment Protection من لوحة فيرسل. لا تضع أسراراً في المحادثة.",
     },
     {
       id: "neon-cloud-console",
       name: "Neon Console (النسخ اللحظي PITR والأدوار)",
       category: "external",
-      status: "غير متصلة أو غير مفحوصة",
+      status: neonConsoleStatus,
       latencyMs: null,
-      detail: "سياسة PITR وأدوار الحساب في لوحة Neon السحابية لا تُفحص عبر SQL فقط.",
-      ownerAction: "راجع Neon Console -> Branches & Backups للتحقق من تفعيل PITR",
+      detail: dbSource === "neon" && dbOk
+        ? "سلك القاعدة شغال من الخادم. لوحة نيون والنسخ اللحظي PITR لا يُفحصان من التطبيق، فلا نعتبرهما مؤكدين."
+        : "سياسة PITR وأدوار الحساب في لوحة Neon السحابية لا تُفحص عبر SQL فقط.",
+      ownerAction: "راجع Neon Console ثم Branches & Backups وتأكد أن PITR مفعّل.",
     },
     {
-      id: "grok-aistudio",
-      name: "Grok & Google AI Studio (سلسلة ثقة المالك)",
+      id: "grok-leader",
+      name: "Grok (قائد التعديل، خارج السيرفر)",
       category: "external",
       status: "غير متصلة أو غير مفحوصة",
       latencyMs: null,
-      detail: "التفويض مقصور على المالك المعتمد فقط؛ لا توجد أي مفاتيح أو صلاحيات ممنوحة لطرف آخر.",
-      ownerAction: "مراجعة الجلسات النشطة وتفعيل Passkey / 2FA في الحسابين",
+      detail: "غروك يكتب وينشر عبر غيتهاب. حرفة لا تتصل بغروك وقت الطلب أو الدفع، ولا يوجد مفتاح له داخل التطبيق.",
+      ownerAction: "أبقِ جلسة غروك لك وحدك، ولا تلصق مفاتيح في الدردشة.",
+    },
+    {
+      id: "google-ai-studio",
+      name: "Google AI Studio (خارج سلسلة التشغيل)",
+      category: "external",
+      status: "غير متصلة أو غير مفحوصة",
+      latencyMs: null,
+      detail: "غير مربوط عمداً. ربطه كان سيرسل بيانات إلى غوغل بلا حاجة للطلبات أو المال. إشعار الجوال مسار آخر ولا يعني أن الاستوديو متصل.",
+      ownerAction: "لا تضف مفتاح استوديو. إذا كان الحساب موجوداً فاقصره عليك وفعّل Passkey.",
     },
   ];
 

@@ -613,7 +613,7 @@ export function OwnerSecurityFortress() {
                 <div className="rounded-2xl bg-sand/10 p-3 ring-1 ring-line">
                   <p className="text-xs font-bold">سلسلة أمان المنصات المرتبطة ({chainDone}/{chainTotal})</p>
                   <p className="mt-1 text-xs leading-5 text-stone">
-                    حسابات GitHub وVercel وNeon وGrok وGoogle AI Studio لا تُمنح صلاحية لأي طرف آخر، والحالة السحابية غير المفحوصة تُعرض بوضوح دون تزييف.
+                    حسابات GitHub وVercel وNeon وGrok وGoogle AI Studio تبقى ظاهرة. السلسلة: غروك يعدّل، غيتهاب يحفظ، الفحص يمر، فيرسل ينشر، نيون يحفظ البيانات. ما لا يُفحص يظل مكتوباً غير مؤكد.
                   </p>
                   <button
                     type="button"
