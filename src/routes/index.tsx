@@ -233,8 +233,7 @@ function Home() {
       void navigate({ to: "/captain", replace: true });
     }
   }, [ready, known, editionCaptain, captainPhone, navigate]);
-  if (!ready) return <Shell>{null}</Shell>;
-  if (!known) {
+  if (!ready || !known) {
     return <Welcome onEnter={(query) => { setQ(query); openGate(); }} />;
   }
   const hunt = openRequests.find((req) => (!req.status || req.status === "sent") && !searchStale(req.status, req.createdAt));

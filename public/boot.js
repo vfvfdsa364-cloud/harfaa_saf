@@ -58,8 +58,16 @@
       /* البلاغ اختياري */
     }
   });
+  function screenReady() {
+    var main = document.querySelector("main");
+    if (!main) return false;
+    var text = (main.textContent || "").replace(/\s/g, "");
+    return text.length > 40;
+  }
   var timer = setInterval(function () {
-    if (document.body && document.body.dataset.booted === "1") {
+    if (!document.body) return;
+    if (screenReady()) document.body.dataset.booted = "1";
+    if (document.body.dataset.booted === "1") {
       var stuck = document.getElementById("boot-shield");
       if (stuck) stuck.remove();
       clearInterval(timer);
@@ -67,6 +75,10 @@
   }, 500);
   setTimeout(function () {
     if (!document.body || document.body.dataset.booted === "1" || document.getElementById("boot-shield")) return;
+    if (screenReady()) {
+      document.body.dataset.booted = "1";
+      return;
+    }
     var panel = document.createElement("main");
     panel.id = "boot-shield";
     panel.setAttribute(

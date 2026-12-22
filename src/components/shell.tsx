@@ -620,13 +620,13 @@ export function Shell({ children, docked = false }: { children: ReactNode; docke
                     to={item.to}
                     className={cn(
                       "harfaa-tap inline-flex h-10 items-center gap-2 rounded-full px-2.5 text-sm font-medium",
-                      active ? "bg-[#146c36] text-white shadow-xs" : "text-[#c62828] hover:bg-[#fdeceb]/60",
+                      active ? "bg-[#146c36] text-white shadow-xs" : "text-[#245c3a] hover:bg-[#e8f5ee]",
                     )}
                   >
-                    <item.icon className={cn("size-4", active ? "text-white" : "text-[#c62828]")} strokeWidth={2.15} />
+                    <item.icon className={cn("size-4", active ? "text-white" : "text-[#245c3a]")} strokeWidth={2.15} />
                     {t(item.label)}
                     {item.to === badgeTo && badge > 0 && (
-                      <span className={cn("rounded-full px-1.5 text-xs", active ? "bg-white text-[#146c36]" : "bg-white text-[#c62828]")}>{badge}</span>
+                      <span className={cn("rounded-full px-1.5 text-xs", active ? "bg-white text-[#146c36]" : "bg-[#146c36] text-white")}>{badge}</span>
                     )}
                   </Link>
                 );
@@ -683,7 +683,7 @@ export function Shell({ children, docked = false }: { children: ReactNode; docke
                 <Link
                   replace
                   to={item.to}
-                  className={cn("harfaa-tap relative flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium", active ? "text-[#146c36]" : "text-[#c62828]")}
+                  className={cn("harfaa-tap relative flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium", active ? "text-[#146c36]" : "text-[#245c3a]")}
                 >
                   {active && (
                     <span
@@ -694,7 +694,7 @@ export function Shell({ children, docked = false }: { children: ReactNode; docke
                   <item.icon className={cn("size-5 transition-transform duration-200", active && "scale-110")} strokeWidth={2.15} />
                   {t(item.label)}
                   {item.to === badgeTo && badge > 0 && (
-                    <span className={cn("absolute top-2 end-1/4 rounded-full px-1.5 text-[10px] text-white", active ? "bg-[#146c36]" : "bg-[#c62828]")}>{badge}</span>
+                    <span className={cn("absolute top-2 end-1/4 rounded-full px-1.5 text-[10px] text-white", active ? "bg-[#146c36]" : "bg-[#245c3a]")}>{badge}</span>
                   )}
                 </Link>
               </li>

@@ -56,11 +56,12 @@ export function AppMark({ captain = false, className = "" }: { captain?: boolean
   const [open, setOpen] = useState(false);
   const [stamp, setStamp] = useState("حرفة");
   useEffect(() => {
+    if (!open) return;
     const tick = () => setStamp(`حرفة ${Math.floor(Date.now() / 1000).toString(36).toUpperCase().slice(-4)}`);
     tick();
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [open]);
   return (
     <>
       <button
@@ -74,9 +75,7 @@ export function AppMark({ captain = false, className = "" }: { captain?: boolean
       >
         <img src={markSrc(captain, brand)} alt="" width={96} height={96} decoding="async" className="size-full object-cover" />
         <span className="seal-gleam" aria-hidden />
-        <span className="seal-water" aria-hidden>
-          {stamp}
-        </span>
+        <span className="seal-water" aria-hidden />
       </button>
       {open ? (
         <div className="fixed inset-0 z-[80] grid place-items-center bg-black/50 p-4" onClick={() => setOpen(false)}>
