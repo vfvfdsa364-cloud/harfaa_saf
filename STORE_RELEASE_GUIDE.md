@@ -12,8 +12,8 @@
 أضف المتغيرات التالية داخل **Vercel → Project Settings → Environment Variables** (في بيئة `Production`، بدون أي بادئة `VITE_`):
 
 ### 1. قناة أندرويد (Firebase Cloud Messaging HTTP v1)
-1. افتح [Firebase Console](https://console.firebase.google.com/) وأنشئ مشروعاً لتطبيق `com.harfaa.app`.
-2. أضف تطبيق Android بمعرّف الحزمة `com.harfaa.app` وحمّل ملف `google-services.json`.
+1. افتح [Firebase Console](https://console.firebase.google.com/) وأنشئ مشروعاً لتطبيق `com.harfaa.app96`.
+2. أضف تطبيق Android بمعرّف الحزمة `com.harfaa.app96` وحمّل ملف `google-services.json`.
 3. ضع الملف داخل المجلد: `android/app/google-services.json` (لا ترفعه في مستودع عام).
 4. من **Project Settings → Service Accounts → Generate new private key**، انسخ القيم التالية إلى Vercel:
    - `FCM_PROJECT_ID`

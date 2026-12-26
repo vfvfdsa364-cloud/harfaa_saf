@@ -111,7 +111,6 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 val parsed = url?.let { runCatching { Uri.parse(it) }.getOrNull() }
                 trustedPageSnapshot = parsed != null && isAppHost(parsed)
-                view?.clearHistory()
                 if (trustedPageSnapshot) {
                     val cached = JumpNotifier.readToken(this@MainActivity)
                     if (cached.isNotEmpty()) injectNativeToken(cached)
@@ -151,7 +150,8 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                exitAppDirectly()
+                if (this@MainActivity::web.isInitialized && web.canGoBack()) web.goBack()
+                else exitAppDirectly()
             }
         })
 
@@ -246,13 +246,13 @@ class MainActivity : AppCompatActivity() {
         if (target != null && isAppHost(target)) {
             web.loadUrl(target.toString())
         } else if (target == null && this::web.isInitialized) {
-            web.loadUrl("https://www.harfaa.com/captain")
+            web.loadUrl("https://harfaa.com/captain")
         }
     }
 
     private fun startUrl(data: Uri?): String {
         if (data != null && isAppHost(data)) return data.toString()
-        return "https://www.harfaa.com/"
+        return "https://harfaa.com/"
     }
 
     internal fun isTrustedPageSnapshot(): Boolean = trustedPageSnapshot

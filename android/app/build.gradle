@@ -5,15 +5,14 @@ plugins {
 
 android {
     namespace = "com.harfaa.app"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.harfaa.twa.app"
+        applicationId = "com.harfaa.app96"
         minSdk = 24
-        targetSdk = 36
-        def published = System.getenv("GITHUB_RUN_NUMBER")
-        versionCode = published ? Math.max(196, 100 + published.toInteger()) : 196
-        versionName = "1.4.96"
+        targetSdk = 37
+        versionCode = 97
+        versionName = "1.4.97"
     }
 
     bundle {
