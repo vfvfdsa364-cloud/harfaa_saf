@@ -3,7 +3,7 @@
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
-      "package_name": "com.harfaa.twa.app",
+      "package_name": "com.harfaa.app96",
       "sha256_cert_fingerprints": [
         "5C:47:00:18:01:40:11:E0:16:F3:D2:8F:F1:91:48:D2:22:0B:6C:14:22:D8:46:76:44:A3:E8:96:A6:84:17:4A"
       ]

@@ -603,6 +603,9 @@ function SettingsPage() {
           </button>
         </div>
         <GeneralSupportModal open={supportOpen} onOpenChange={setSupportOpen} />
+        <p className="mt-2 border-t border-line/60 pt-3 text-center text-xs text-stone">
+          © 2026 حرفة (Harfaa). جميع الحقوق محفوظة.
+        </p>
       </div>
     </Shell>
   );

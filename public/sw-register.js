@@ -59,7 +59,7 @@ if ("serviceWorker" in navigator) {
 
     const start = () => {
       const script = owner ? "/owner/sw.js" : captain ? "/captain/sw.js" : "/sw.js";
-      const options = owner ? { scope: "/owner", updateViaCache: "none" } : captain ? { scope: "/captain", updateViaCache: "none" } : { updateViaCache: "none" };
+      const options = owner ? { scope: "/owner/", updateViaCache: "none" } : captain ? { scope: "/captain/", updateViaCache: "none" } : { updateViaCache: "none" };
       navigator.serviceWorker
         .register(script, options)
         .then((reg) => {

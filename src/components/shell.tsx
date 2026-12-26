@@ -672,6 +672,11 @@ export function Shell({ children, docked = false }: { children: ReactNode; docke
       <main className="mx-auto flex w-full min-w-0 max-w-none flex-col gap-5 overflow-x-hidden px-4 py-5 sm:max-w-6xl sm:px-6 sm:py-7">
         <AdminPing />
         {children}
+        {!path.startsWith("/settings") && (
+          <footer className="mt-2 border-t border-line/60 pt-4 pb-2 text-center text-xs text-stone">
+            © 2026 حرفة (Harfaa). جميع الحقوق محفوظة.
+          </footer>
+        )}
       </main>
       <InstallBar />
       <nav className="fixed inset-x-0 bottom-0 z-40 w-full overflow-hidden border-t border-line bg-paper nav-safe md:hidden">

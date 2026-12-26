@@ -9,6 +9,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -92,6 +93,10 @@ class MainActivity : AppCompatActivity() {
         web.settings.cacheMode = WebSettings.LOAD_NO_CACHE
         if (Build.VERSION.SDK_INT >= 26) web.settings.safeBrowsingEnabled = true
 
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.setAcceptCookie(true)
+        cookieManager.setAcceptThirdPartyCookies(web, true)
+
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url ?: return true
@@ -111,11 +116,34 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 val parsed = url?.let { runCatching { Uri.parse(it) }.getOrNull() }
                 trustedPageSnapshot = parsed != null && isAppHost(parsed)
-                view?.clearHistory()
                 if (trustedPageSnapshot) {
                     val cached = JumpNotifier.readToken(this@MainActivity)
                     if (cached.isNotEmpty()) injectNativeToken(cached)
                     refreshFcmToken()
+                }
+                CookieManager.getInstance().flush()
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: android.webkit.WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    view?.loadDataWithBaseURL(
+                        "https://www.harfaa.com/",
+                        """
+                        <html dir="rtl" lang="ar"><body style="font-family:sans-serif;background:#0d1d33;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;padding:24px;">
+                          <h2 style="color:#f0c014;">تعذر الاتصال بالخادم</h2>
+                          <p style="color:#d6e2f0;">تحقق من اتصال الإنترنت ثم أعد المحاولة.</p>
+                          <button onclick="location.href='https://www.harfaa.com/'" style="padding:14px 28px;border:none;border-radius:14px;background:#146c36;color:#fff;font-weight:bold;font-size:16px;cursor:pointer;margin-top:16px;">إعادة المحاولة</button>
+                        </body></html>
+                        """.trimIndent(),
+                        "text/html",
+                        "UTF-8",
+                        null
+                    )
                 }
             }
         }
@@ -151,7 +179,11 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                exitAppDirectly()
+                if (this@MainActivity::web.isInitialized && web.canGoBack()) {
+                    web.goBack()
+                } else {
+                    exitAppDirectly()
+                }
             }
         })
 
@@ -178,6 +210,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         wentBackgroundAt = System.currentTimeMillis()
+        CookieManager.getInstance().flush()
     }
 
     override fun onRestart() {

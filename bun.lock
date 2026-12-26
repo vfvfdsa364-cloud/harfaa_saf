@@ -1,5 +1,5 @@
 {
-  "lockfileVersion": 3,
+  "lockfileVersion": 2,
   "configVersion": 1,
   "workspaces": {
     "": {
@@ -27,7 +27,7 @@
         "tailwind-merge": "^3.5.0",
         "tailwindcss": "^4.3.0",
         "typescript": "^5.7.0",
-        "vite": "8.4.2",
+        "vite": "^8.2.0",
         "web-push": "^3.6.7",
         "zod": "^4.6.7",
         "zustand": "^5.0.0",
@@ -51,17 +51,6 @@
     },
   },
   "overrides": {
-    "@babel/core": {
-      "semver": "6.3.2",
-    },
-    "@babel/helper-compilation-targets": {
-      "semver": "6.3.2",
-    },
-    "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.12",
-      "semver": "7.8.6",
-    },
-    "cross-spawn": "7.1.2",
     "nf3": "0.3.17",
   },
   "packages": {

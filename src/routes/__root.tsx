@@ -58,7 +58,7 @@ function AppBody() {
       }
     };
     migrateLocalKeys(read, write, remove);
-    document.body.dataset.booted = "1";
+    document.documentElement.dataset.booted = "1";
     try {
       const current = new URL(window.location.href);
       if (current.searchParams.has("fresh")) {
@@ -195,7 +195,7 @@ export const Route = createRootRoute({
           }}
         />
       </head>
-      <body>
+      <body suppressHydrationWarning>
         <PreviewHostBridge />
         <ChunkGuard />
         <AppBody />

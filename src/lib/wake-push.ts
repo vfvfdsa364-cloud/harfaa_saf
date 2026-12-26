@@ -114,7 +114,7 @@ export function openOverlayPermission() {
   if (requestNativeJumpPermission("overlay")) return "native" as const;
   const android = typeof navigator !== "undefined" && /android/i.test(navigator.userAgent);
   if (android && typeof location !== "undefined") {
-    location.href = "intent:#Intent;action=android.settings.action.MANAGE_OVERLAY_PERMISSION;scheme=package;data=package:com.harfaa.twa.app;end";
+    location.href = "intent:#Intent;action=android.settings.action.MANAGE_OVERLAY_PERMISSION;scheme=package;data=package:com.harfaa.app96;end";
     return "intent" as const;
   }
   return "unsupported" as const;
@@ -168,8 +168,8 @@ export async function triggerJumpTest(tradeName = "طلب حرفة تجريبي"
 }
 
 function workerFor(kind: "captain" | "customer" | "owner") {
-  if (kind === "captain") return { script: "/captain/sw.js", scope: "/captain" };
-  if (kind === "owner") return { script: "/owner/sw.js", scope: "/owner" };
+  if (kind === "captain") return { script: "/captain/sw.js", scope: "/captain/" };
+  if (kind === "owner") return { script: "/owner/sw.js", scope: "/owner/" };
   return { script: "/sw.js", scope: "/" };
 }
 
@@ -265,7 +265,7 @@ export async function showJobNotice(
   if (!("serviceWorker" in navigator)) return;
   const safe = /^harfaa-[a-z0-9-]{1,48}$/i.test(tag) ? tag : "harfaa-job";
   const captain = typeof location !== "undefined" && (location.pathname.startsWith("/captain") || location.pathname.startsWith("/c/"));
-  const scope = captain ? "/captain" : "/";
+  const scope = captain ? "/captain/" : "/";
   const script = captain ? "/captain/sw.js" : "/sw.js";
   const reg = (await navigator.serviceWorker.getRegistration(scope)) ?? (await navigator.serviceWorker.register(script, { scope, updateViaCache: "none" }));
   const icon = captain ? "/captain-icon-192.png" : "/icon-192.png";

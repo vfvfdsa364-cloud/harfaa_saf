@@ -66,17 +66,17 @@
   }
   var timer = setInterval(function () {
     if (!document.body) return;
-    if (screenReady()) document.body.dataset.booted = "1";
-    if (document.body.dataset.booted === "1") {
+    if (screenReady()) document.documentElement.dataset.booted = "1";
+    if (document.documentElement.dataset.booted === "1") {
       var stuck = document.getElementById("boot-shield");
       if (stuck) stuck.remove();
       clearInterval(timer);
     }
   }, 500);
   setTimeout(function () {
-    if (!document.body || document.body.dataset.booted === "1" || document.getElementById("boot-shield")) return;
+    if (!document.body || document.documentElement.dataset.booted === "1" || document.getElementById("boot-shield")) return;
     if (screenReady()) {
-      document.body.dataset.booted = "1";
+      document.documentElement.dataset.booted = "1";
       return;
     }
     var panel = document.createElement("main");
