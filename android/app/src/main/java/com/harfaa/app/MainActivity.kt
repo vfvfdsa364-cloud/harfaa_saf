@@ -111,6 +111,7 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 val parsed = url?.let { runCatching { Uri.parse(it) }.getOrNull() }
                 trustedPageSnapshot = parsed != null && isAppHost(parsed)
+                view?.clearHistory()
                 if (trustedPageSnapshot) {
                     val cached = JumpNotifier.readToken(this@MainActivity)
                     if (cached.isNotEmpty()) injectNativeToken(cached)
@@ -150,8 +151,7 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (this@MainActivity::web.isInitialized && web.canGoBack()) web.goBack()
-                else exitAppDirectly()
+                exitAppDirectly()
             }
         })
 
