@@ -114,7 +114,7 @@ export function openOverlayPermission() {
   if (requestNativeJumpPermission("overlay")) return "native" as const;
   const android = typeof navigator !== "undefined" && /android/i.test(navigator.userAgent);
   if (android && typeof location !== "undefined") {
-    location.href = "intent:#Intent;action=android.settings.action.MANAGE_OVERLAY_PERMISSION;scheme=package;data=package:com.harfaa.app;end";
+    location.href = "intent:#Intent;action=android.settings.action.MANAGE_OVERLAY_PERMISSION;scheme=package;data=package:com.harfaa.twa.app;end";
     return "intent" as const;
   }
   return "unsupported" as const;

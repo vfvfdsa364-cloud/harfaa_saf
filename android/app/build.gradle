@@ -8,12 +8,12 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.harfaa.app"
+        applicationId = "com.harfaa.twa.app"
         minSdk = 24
         targetSdk = 36
         def published = System.getenv("GITHUB_RUN_NUMBER")
-        versionCode = published ? Math.max(168, 100 + published.toInteger()) : 168
-        versionName = "1.4.68"
+        versionCode = published ? Math.max(196, 100 + published.toInteger()) : 196
+        versionName = "1.4.96"
     }
 
     bundle {
@@ -22,14 +22,22 @@ android {
         }
     }
 
+    def keystorePropsFile = rootProject.file("keystore.properties")
+    def keystoreProps = new Properties()
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.withInputStream { keystoreProps.load(it) }
+    }
+    def releaseStorePath = keystoreProps.getProperty("storeFile") ?: System.getenv("HARFAA_KEYSTORE")
+    def releaseStoreFile = (releaseStorePath != null && !releaseStorePath.trim().isEmpty()) ? file(releaseStorePath.trim()) : null
+    def hasReleaseSigning = releaseStoreFile != null && releaseStoreFile.exists()
+
     signingConfigs {
         release {
-            def store = System.getenv("HARFAA_KEYSTORE")
-            if (store != null && !store.trim().isEmpty()) {
-                storeFile file(store)
-                storePassword System.getenv("HARFAA_STORE_PASSWORD") ?: ""
-                keyAlias System.getenv("HARFAA_KEY_ALIAS") ?: "harfaa"
-                keyPassword System.getenv("HARFAA_KEY_PASSWORD") ?: ""
+            if (hasReleaseSigning) {
+                storeFile releaseStoreFile
+                storePassword keystoreProps.getProperty("storePassword") ?: (System.getenv("HARFAA_STORE_PASSWORD") ?: "")
+                keyAlias keystoreProps.getProperty("keyAlias") ?: (System.getenv("HARFAA_KEY_ALIAS") ?: "harfaa")
+                keyPassword keystoreProps.getProperty("keyPassword") ?: (System.getenv("HARFAA_KEY_PASSWORD") ?: "")
             }
         }
     }
@@ -40,8 +48,7 @@ android {
             shrinkResources true
             debuggable false
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
-            def store = System.getenv("HARFAA_KEYSTORE")
-            if (store != null && !store.trim().isEmpty()) {
+            if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
             }
         }
